@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Blauwe Bliksem Race Game</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b5cff'/%3E%3Cpath d='M14.2 1.8 4.6 13.4h6L8.8 22.2 19.4 9.6h-6.6z' fill='%23fff'/%3E%3C/svg%3E" />
+  <meta name="description" content="Blauwe Bliksem Race Game: race through a 3D New York or over a desert circuit." />
+  <!-- three.js r188dev, commit 1d37728 -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.webgpu.js",
+        "three/webgpu": "./vendor/three/build/three.webgpu.js",
+        "three/tsl": "./vendor/three/build/three.tsl.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "city-engine": "./vendor/engine/city-engine.js"
+      }
+    }
+  </script>
+  <!-- What the start needs comes first; the module graph controls evaluation order. -->
+  <link rel="modulepreload" href="./js/start.js" />
+  <link rel="modulepreload" href="./js/map-menu.js" />
+  <link rel="modulepreload" href="./js/maps.js" />
+  <link rel="modulepreload" href="./js/menu-input.js" />
+  <link rel="modulepreload" href="./js/shop-input.js" />
+  <link rel="modulepreload" href="./js/wheel-buttons.js" />
+  <link rel="modulepreload" href="./js/wheel-controls.js" />
+  <link rel="modulepreload" href="./js/wheel-connection.js" />
+  <link rel="modulepreload" href="./js/wheel-settings.js" />
+  <!-- The city modules, fetched in parallel once New York is chosen (start.js) -->
+  <template id="city-modules">
+  <link rel="modulepreload" href="./js/nyc-geodata.js" />
+  <link rel="modulepreload" href="./js/city-config.js" />
+  <link rel="modulepreload" href="./js/calling-places.js" />
+  <link rel="modulepreload" href="./js/polygon.js" />
+  <link rel="modulepreload" href="./js/random.js" />
+  <link rel="modulepreload" href="./js/near.js" />
+  <link rel="modulepreload" href="./js/saved.js" />
+  <link rel="modulepreload" href="./js/popovers.js" />
+  <link rel="modulepreload" href="./js/still.js" />
+  <link rel="modulepreload" href="./js/sun-map.js" />
+  <link rel="modulepreload" href="./js/bounce-map.js" />
+  <link rel="modulepreload" href="./js/batching.js" />
+  <link rel="modulepreload" href="./js/tsl-materials.js" />
+  <link rel="modulepreload" href="./js/trees.js" />
+  <link rel="modulepreload" href="./js/tree-placements.js" />
+  <link rel="modulepreload" href="./js/tree-geodata.js" />
+  <link rel="modulepreload" href="./js/vehicles.js" />
+  <link rel="modulepreload" href="./js/cars.js" />
+  <link rel="modulepreload" href="./js/car-extras.js" />
+  <link rel="modulepreload" href="./js/car-stickers.js" />
+  <link rel="modulepreload" href="./js/sticker-art.js" />
+  <link rel="modulepreload" href="./js/car-logos.js" />
+  <link rel="modulepreload" href="./js/car-variety.js" />
+  <link rel="modulepreload" href="./js/number-plates.js" />
+  <link rel="modulepreload" href="./js/car-wear.js" />
+  <link rel="modulepreload" href="./js/bus.js" />
+  <link rel="modulepreload" href="./js/helicopter.js" />
+  <link rel="modulepreload" href="./js/vehicle-lights.js" />
+  <link rel="modulepreload" href="./js/vehicle-physics.js" />
+  <link rel="modulepreload" href="./js/pedestrians.js" />
+  <link rel="modulepreload" href="./js/ragdoll.js" />
+  <link rel="modulepreload" href="./js/lighting.js" />
+  <link rel="modulepreload" href="./js/city-grid.js" />
+  <link rel="modulepreload" href="./js/boroughs.js" />
+  <link rel="modulepreload" href="./js/buildings.js" />
+  <link rel="modulepreload" href="./js/building-details.js" />
+  <link rel="modulepreload" href="./js/storefront-details.js" />
+  <link rel="modulepreload" href="./js/building-geodata.js" />
+  <link rel="modulepreload" href="./js/building-footprints.js" />
+  <link rel="modulepreload" href="./js/building-collision.js" />
+  <link rel="modulepreload" href="./js/fire-escapes.js" />
+  <link rel="modulepreload" href="./js/landmarks.js" />
+  <link rel="modulepreload" href="./js/street-details.js" />
+  <link rel="modulepreload" href="./js/street-props.js" />
+  <link rel="modulepreload" href="./js/subway-geodata.js" />
+  <link rel="modulepreload" href="./js/subway-entrances.js" />
+  <link rel="modulepreload" href="./js/road-network.js" />
+  <link rel="modulepreload" href="./js/road-paint.js" />
+  <link rel="modulepreload" href="./js/traffic.js" />
+  <link rel="modulepreload" href="./js/pedestrian-system.js" />
+  <link rel="modulepreload" href="./js/pedestrian-routes.js" />
+  <link rel="modulepreload" href="./js/companions.js" />
+  <link rel="modulepreload" href="./js/cockpit-extras.js" />
+  <link rel="modulepreload" href="./js/cockpit-parts.js" />
+  <link rel="modulepreload" href="./js/cockpit-specs.js" />
+  <link rel="modulepreload" href="./js/cockpit-cabin.js" />
+  <link rel="modulepreload" href="./js/cockpit-dials.js" />
+  <link rel="modulepreload" href="./js/cockpit-materials.js" />
+  <link rel="modulepreload" href="./js/cockpit-mirror.js" />
+  <link rel="modulepreload" href="./js/cockpit-prints.js" />
+  <link rel="modulepreload" href="./js/cockpit-rear.js" />
+  <link rel="modulepreload" href="./js/cockpit-scooter.js" />
+  <link rel="modulepreload" href="./js/cockpit-seats.js" />
+  <link rel="modulepreload" href="./js/cockpit-shade.js" />
+  <link rel="modulepreload" href="./js/cockpit-shapes.js" />
+  <link rel="modulepreload" href="./js/cockpit-skins.js" />
+  <link rel="modulepreload" href="./js/cockpit-trims.js" />
+  <link rel="modulepreload" href="./js/cockpit-wheel.js" />
+  <link rel="modulepreload" href="./js/cockpits.js" />
+  <link rel="modulepreload" href="./js/controllers.js" />
+  <link rel="modulepreload" href="./js/sports-car.js" />
+  <link rel="modulepreload" href="./js/sports-car-body.js" />
+  <link rel="modulepreload" href="./js/sports-car-loft.js" />
+  <link rel="modulepreload" href="./js/sports-car-materials.js" />
+  <link rel="modulepreload" href="./js/sports-car-wheel.js" />
+  <link rel="modulepreload" href="./js/plant-beds.js" />
+  <link rel="modulepreload" href="./js/plant-shapes.js" />
+  <link rel="modulepreload" href="./js/shop-pots.js" />
+  <link rel="modulepreload" href="./js/street-plants.js" />
+  <link rel="modulepreload" href="./js/supercar-materials.js" />
+  <link rel="modulepreload" href="./js/supercar-rear.js" />
+  <link rel="modulepreload" href="./js/supercar-shapes.js" />
+  <link rel="modulepreload" href="./js/supercar.js" />
+  <link rel="modulepreload" href="./js/supercar-body.js" />
+  <link rel="modulepreload" href="./js/supercar-lines.js" />
+  <link rel="modulepreload" href="./js/supercar-paint.js" />
+  <link rel="modulepreload" href="./js/supercar-wheel.js" />
+  <link rel="modulepreload" href="./js/keep-clear.js" />
+  <link rel="modulepreload" href="./js/kerb-stops.js" />
+  <link rel="modulepreload" href="./js/cash.js" />
+  <link rel="modulepreload" href="./js/customer.js" />
+  <link rel="modulepreload" href="./js/speech-balloons.js" />
+  <link rel="modulepreload" href="./js/stop-circles.js" />
+  <link rel="modulepreload" href="./js/taxi-doors.js" />
+  <link rel="modulepreload" href="./js/taxi-rides.js" />
+  <link rel="modulepreload" href="./js/pizza-scooter.js" />
+  <link rel="modulepreload" href="./js/scooter-shapes.js" />
+  <link rel="modulepreload" href="./js/scooter-materials.js" />
+  <link rel="modulepreload" href="./js/scooter-model.js" />
+  <link rel="modulepreload" href="./js/scooter-motion.js" />
+  <link rel="modulepreload" href="./js/scooter-rider.js" />
+  <link rel="modulepreload" href="./js/pizza-model.js" />
+  <link rel="modulepreload" href="./js/pizza-store-model.js" />
+  <link rel="modulepreload" href="./js/pizza-stores.js" />
+  <link rel="modulepreload" href="./js/pizza-boxes.js" />
+  <link rel="modulepreload" href="./js/pizza-round.js" />
+  <link rel="modulepreload" href="./js/pizza-sites.js" />
+  <link rel="modulepreload" href="./js/map-jobs.js" />
+  <link rel="modulepreload" href="./js/road-routes.js" />
+  <link rel="modulepreload" href="./js/built-up.js" />
+  <link rel="modulepreload" href="./js/city-jobs.js" />
+  <link rel="modulepreload" href="./js/oil-slicks.js" />
+  <link rel="modulepreload" href="./js/garages.js" />
+  <link rel="modulepreload" href="./js/garage-sites.js" />
+  <link rel="modulepreload" href="./js/garage-model.js" />
+  <link rel="modulepreload" href="./js/garage-picture.js" />
+  <link rel="modulepreload" href="./js/garage-visit.js" />
+  <link rel="modulepreload" href="./js/garage-shop.js" />
+  <link rel="modulepreload" href="./js/shop-items.js" />
+  <link rel="modulepreload" href="./js/shop-screen.js" />
+  <link rel="modulepreload" href="./js/upgrades.js" />
+  <link rel="modulepreload" href="./js/car-looks.js" />
+  <link rel="modulepreload" href="./js/taxi-color.js" />
+  <link rel="modulepreload" href="./js/touch-controls.js" />
+  <link rel="modulepreload" href="./js/gamepad-controls.js" />
+  <link rel="modulepreload" href="./js/wheel-panel.js" />
+  <link rel="modulepreload" href="./js/ability-meters.js" />
+  <link rel="modulepreload" href="./js/dog-shapes.js" />
+  <link rel="modulepreload" href="./js/dogs.js" />
+  <link rel="modulepreload" href="./js/donut-meter.js" />
+  <link rel="modulepreload" href="./js/camera-shake.js" />
+  <link rel="modulepreload" href="./js/double-donut-model.js" />
+  <link rel="modulepreload" href="./js/fleet-shapes.js" />
+  <link rel="modulepreload" href="./js/truck-models.js" />
+  <link rel="modulepreload" href="./js/parcel-rounds.js" />
+  <link rel="modulepreload" href="./js/parcel-van-model.js" />
+  <link rel="modulepreload" href="./js/plant-damage.js" />
+  <link rel="modulepreload" href="./js/sidewalk-finds.js" />
+  <link rel="modulepreload" href="./js/sidewalk-iron.js" />
+  <link rel="modulepreload" href="./js/trash-shapes.js" />
+  <link rel="modulepreload" href="./js/trash.js" />
+  <link rel="modulepreload" href="./js/car-occupants.js" />
+  <link rel="modulepreload" href="./js/curb-stones.js" />
+  <link rel="modulepreload" href="./js/engine-loops.js" />
+  <link rel="modulepreload" href="./js/engine-voice.js" />
+  <link rel="modulepreload" href="./js/skin-plates.js" />
+  <link rel="modulepreload" href="./js/truck-cab.js" />
+  <link rel="modulepreload" href="./js/truck-cabin.js" />
+  <link rel="modulepreload" href="./js/people-types.js" />
+  <link rel="modulepreload" href="./js/people-wear.js" />
+  <link rel="modulepreload" href="./js/person-face.js" />
+  <link rel="modulepreload" href="./js/wear-shapes.js" />
+  <link rel="modulepreload" href="./js/pickups.js" />
+  <link rel="modulepreload" href="./js/car-switch-item.js" />
+  <link rel="modulepreload" href="./js/van-body.js" />
+  <link rel="modulepreload" href="./js/camper-art.js" />
+  <link rel="modulepreload" href="./js/camper-stickers.js" />
+  <link rel="modulepreload" href="./js/camper-model.js" />
+  <link rel="modulepreload" href="./js/flower-trail.js" />
+  <link rel="modulepreload" href="./js/food-areas.js" />
+  <link rel="modulepreload" href="./js/curb-plan.js" />
+  <link rel="modulepreload" href="./js/curb-parking.js" />
+  <link rel="modulepreload" href="./js/curb-visits.js" />
+  <link rel="modulepreload" href="./js/deck-model.js" />
+  <link rel="modulepreload" href="./js/street-decks.js" />
+  <link rel="modulepreload" href="./js/parked-bikes.js" />
+  <link rel="modulepreload" href="./js/ice-cream-art.js" />
+  <link rel="modulepreload" href="./js/ice-cream-cone.js" />
+  <link rel="modulepreload" href="./js/ice-cream-van-model.js" />
+  <link rel="modulepreload" href="./js/ice-cream-item.js" />
+  <link rel="modulepreload" href="./js/map-treats.js" />
+  <link rel="modulepreload" href="./js/player-cars.js" />
+  <link rel="modulepreload" href="./js/monster-truck.js" />
+  <link rel="modulepreload" href="./js/monster-body.js" />
+  <link rel="modulepreload" href="./js/monster-frame.js" />
+  <link rel="modulepreload" href="./js/monster-materials.js" />
+  <link rel="modulepreload" href="./js/truck-exhaust.js" />
+  <link rel="modulepreload" href="./js/wreck-collisions.js" />
+  <link rel="modulepreload" href="./js/flash-message.js" />
+  <link rel="modulepreload" href="./js/bus-stop-sites.js" />
+  <link rel="modulepreload" href="./js/bus-shelters.js" />
+  <link rel="modulepreload" href="./js/traffic-signs.js" />
+  <link rel="modulepreload" href="./js/sign-sites.js" />
+  <link rel="modulepreload" href="./js/road-finds.js" />
+  <link rel="modulepreload" href="./js/vent-steam.js" />
+  <link rel="modulepreload" href="./js/wheel-ground.js" />
+  <link rel="modulepreload" href="./js/lawn-blades.js" />
+  <link rel="modulepreload" href="./js/lawn-material.js" />
+  <link rel="modulepreload" href="./js/lawn-map.js" />
+  <link rel="modulepreload" href="./js/parked-cars.js" />
+  <link rel="modulepreload" href="./js/parking-lots.js" />
+  <link rel="modulepreload" href="./js/parking-layout.js" />
+  <link rel="modulepreload" href="./js/parking-sites.js" />
+  <link rel="modulepreload" href="./js/tree-pits.js" />
+  <link rel="modulepreload" href="./js/tree-feet.js" />
+  <link rel="modulepreload" href="./js/fatal-crash.js" />
+  <link rel="modulepreload" href="./js/car-variants.js" />
+  <link rel="modulepreload" href="./js/monster-motion.js" />
+  <link rel="modulepreload" href="./js/taxi-guest.js" />
+  <link rel="modulepreload" href="./js/square-screens.js" />
+  <link rel="modulepreload" href="./js/square-layout.js" />
+  <link rel="modulepreload" href="./js/screen-ads.js" />
+  <link rel="modulepreload" href="./js/screen-kit.js" />
+  <link rel="modulepreload" href="./js/facade-parts.js" />
+  <link rel="modulepreload" href="./js/facade-places.js" />
+  <link rel="modulepreload" href="./js/facade-shapes.js" />
+  <link rel="modulepreload" href="./js/shop-canopies.js" />
+  <link rel="modulepreload" href="./js/road-bumps.js" />
+  <link rel="modulepreload" href="./js/bus-stops.js" />
+  <link rel="modulepreload" href="./js/bus-doors.js" />
+  <link rel="modulepreload" href="./js/bus-exchange.js" />
+  <link rel="modulepreload" href="./js/bus-job.js" />
+  <link rel="modulepreload" href="./js/pull-over.js" />
+  <link rel="modulepreload" href="./js/site-finder.js" />
+  <link rel="modulepreload" href="./js/arcade-sounds.js" />
+  <link rel="modulepreload" href="./js/vehicle-horns.js" />
+  <link rel="modulepreload" href="./js/horn-synthesis.js" />
+  <link rel="modulepreload" href="./js/boost-icons.js" />
+  <link rel="modulepreload" href="./js/chicken-flamingo-model.js" />
+  <link rel="modulepreload" href="./js/creature-battle.js" />
+  <link rel="modulepreload" href="./js/creature-fluff.js" />
+  <link rel="modulepreload" href="./js/creature-gait.js" />
+  <link rel="modulepreload" href="./js/creature-meters.js" />
+  <link rel="modulepreload" href="./js/creature-picker.js" />
+  <link rel="modulepreload" href="./js/wanted-level.js" />
+  <link rel="modulepreload" href="./js/chase-routes.js" />
+  <link rel="modulepreload" href="./js/police-tactics.js" />
+  <link rel="modulepreload" href="./js/police-car.js" />
+  <link rel="modulepreload" href="./js/police-fleet.js" />
+  <link rel="modulepreload" href="./js/police-siren.js" />
+  <link rel="modulepreload" href="./js/wanted-meter.js" />
+  <link rel="modulepreload" href="./js/arrest-screen.js" />
+  <link rel="modulepreload" href="./js/map-police.js" />
+  <link rel="modulepreload" href="./js/police-force.js" />
+  <link rel="modulepreload" href="./js/bird-model.js" />
+  <link rel="modulepreload" href="./js/roof-perches.js" />
+  <link rel="modulepreload" href="./js/bird-flight.js" />
+  <link rel="modulepreload" href="./js/car-surface.js" />
+  <link rel="modulepreload" href="./js/exotic-bird.js" />
+  <link rel="modulepreload" href="./js/bus-perch.js" />
+  <link rel="modulepreload" href="./js/creature-walk.js" />
+  <link rel="modulepreload" href="./js/road-route.js" />
+  <link rel="modulepreload" href="./js/creatures.js" />
+  <link rel="modulepreload" href="./js/decks.js" />
+  <link rel="modulepreload" href="./js/boosts.js" />
+  <link rel="modulepreload" href="./js/helicopter-ride.js" />
+  <link rel="modulepreload" href="./js/helicopter-item.js" />
+  <link rel="modulepreload" href="./js/candy-cannon.js" />
+  <link rel="modulepreload" href="./js/candy-burst.js" />
+  <link rel="modulepreload" href="./js/biker-gang.js" />
+  <link rel="modulepreload" href="./js/biker-model.js" />
+  <link rel="modulepreload" href="./js/motorcycle-model.js" />
+  <link rel="modulepreload" href="./js/gang-path.js" />
+  <link rel="modulepreload" href="./js/gang-rider.js" />
+  <link rel="modulepreload" href="./js/gang-looks.js" />
+  <link rel="modulepreload" href="./js/gang-convoy.js" />
+  <link rel="modulepreload" href="./js/gang-revenge.js" />
+  <link rel="modulepreload" href="./js/car-dents.js" />
+  <link rel="modulepreload" href="./js/breakdowns.js" />
+  <link rel="modulepreload" href="./js/shop-scenes.js" />
+  <link rel="modulepreload" href="./js/shop-scene-sites.js" />
+  <link rel="modulepreload" href="./js/street-music.js" />
+  <link rel="modulepreload" href="./js/street-song.js" />
+  <link rel="modulepreload" href="./js/scene-props.js" />
+  <link rel="modulepreload" href="./js/street-scene-models.js" />
+  <link rel="modulepreload" href="./js/gang-emblem.js" />
+  <link rel="modulepreload" href="./js/candy-model.js" />
+  <link rel="modulepreload" href="./js/fluff-missiles.js" />
+  <link rel="modulepreload" href="./js/game-over.js" />
+  <link rel="modulepreload" href="./js/giant-creature.js" />
+  <link rel="modulepreload" href="./js/arrival-timer.js" />
+  <link rel="modulepreload" href="./js/map-creatures.js" />
+  <link rel="modulepreload" href="./js/missile-aim.js" />
+  <link rel="modulepreload" href="./js/player-damage.js" />
+  <link rel="modulepreload" href="./js/portal-clock.js" />
+  <link rel="modulepreload" href="./js/portal-model.js" />
+  <link rel="modulepreload" href="./js/portal-sites.js" />
+  <link rel="modulepreload" href="./js/round-start.js" />
+  <link rel="modulepreload" href="./js/map-portals.js" />
+  <link rel="modulepreload" href="./js/portals.js" />
+  <link rel="modulepreload" href="./js/road-tunnel.js" />
+  <link rel="modulepreload" href="./js/star-score.js" />
+  <link rel="modulepreload" href="./js/giant-rabbit-model.js" />
+  <link rel="modulepreload" href="./js/gauge-painter.js" />
+  <link rel="modulepreload" href="./js/gauge-styles.js" />
+  <link rel="modulepreload" href="./js/speedometer.js" />
+  <link rel="modulepreload" href="./js/car-flight.js" />
+  <link rel="modulepreload" href="./js/brand-art.js" />
+  <link rel="modulepreload" href="./js/brand-boards.js" />
+  <link rel="modulepreload" href="./js/billboard-sites.js" />
+  <link rel="modulepreload" href="./js/billboards.js" />
+  <link rel="modulepreload" href="./js/depot-layout.js" />
+  <link rel="modulepreload" href="./js/height-field.js" />
+  <link rel="modulepreload" href="./js/sky-light.js" />
+  <link rel="modulepreload" href="./js/depot-mascots.js" />
+  <link rel="modulepreload" href="./js/depot-model.js" />
+  <link rel="modulepreload" href="./js/depot-visits.js" />
+  <link rel="modulepreload" href="./js/stadium.js" />
+  <link rel="modulepreload" href="./js/stadium-hoops.js" />
+  <link rel="modulepreload" href="./js/stadium-neon.js" />
+  <link rel="modulepreload" href="./js/stadium-boards.js" />
+  <link rel="modulepreload" href="./js/stadium-cars.js" />
+  <link rel="modulepreload" href="./js/stadium-crowd.js" />
+  <link rel="modulepreload" href="./js/stadium-floor.js" />
+  <link rel="modulepreload" href="./js/stadium-layout.js" />
+  <link rel="modulepreload" href="./js/stadium-sound.js" />
+  <link rel="modulepreload" href="./js/stadium-stands.js" />
+  <link rel="modulepreload" href="./js/tyre-marks.js" />
+  <link rel="modulepreload" href="./js/breakable-sites.js" />
+  <link rel="modulepreload" href="./js/breakables.js" />
+  <link rel="modulepreload" href="./js/car-explosions.js" />
+  <link rel="modulepreload" href="./js/debris-bodies.js" />
+  <link rel="modulepreload" href="./js/debris-particles.js" />
+  <link rel="modulepreload" href="./js/donuts.js" />
+  <link rel="modulepreload" href="./js/hedges.js" />
+  <link rel="modulepreload" href="./js/instance-remover.js" />
+  <link rel="modulepreload" href="./js/nitro-flames.js" />
+  <link rel="modulepreload" href="./js/radio.js" />
+  <link rel="modulepreload" href="./js/cameras.js" />
+  <link rel="modulepreload" href="./js/nyc-map.js" />
+  <link rel="modulepreload" href="./js/scene-culling.js" />
+  <link rel="modulepreload" href="./js/post-processing.js" />
+  <link rel="modulepreload" href="./js/motion-blur.js" />
+  <link rel="modulepreload" href="./js/speed-lines.js" />
+  <link rel="modulepreload" href="./js/facade-detail.js" />
+  <link rel="modulepreload" href="./js/window-mirror.js" />
+  <link rel="modulepreload" href="./js/weathering.js" />
+  <link rel="modulepreload" href="./js/road-wear.js" />
+  <link rel="modulepreload" href="./js/shop-kinds.js" />
+  <link rel="modulepreload" href="./js/famous-places.js" />
+  <link rel="modulepreload" href="./js/sidewalk-models.js" />
+  <link rel="modulepreload" href="./js/cafe-tables.js" />
+  <link rel="modulepreload" href="./js/coffee-queue.js" />
+  <link rel="modulepreload" href="./js/coffee-corners.js" />
+  <link rel="modulepreload" href="./js/plant-display.js" />
+  <link rel="modulepreload" href="./js/scaffolds.js" />
+  <link rel="modulepreload" href="./js/tourists.js" />
+  <link rel="modulepreload" href="./js/sidewalk-extras.js" />
+  <link rel="modulepreload" href="./js/shop-fronts.js" />
+  <link rel="modulepreload" href="./js/hotdog-cart.js" />
+  <link rel="modulepreload" href="./js/hotdog-stand.js" />
+  <link rel="modulepreload" href="./js/breakdance.js" />
+  <link rel="modulepreload" href="./js/dance-circle.js" />
+  <link rel="modulepreload" href="./js/street-show-sites.js" />
+  <link rel="modulepreload" href="./js/shop-palette.js" />
+  <link rel="modulepreload" href="./js/shop-textures.js" />
+  <link rel="modulepreload" href="./js/shop-goods.js" />
+  <link rel="modulepreload" href="./js/shop-displays.js" />
+  <link rel="modulepreload" href="./js/shop-people.js" />
+  <link rel="modulepreload" href="./js/shop-pictures.js" />
+  <link rel="modulepreload" href="./js/wall-shade.js" />
+  <link rel="modulepreload" href="./js/shop-rooms.js" />
+  <link rel="modulepreload" href="./js/shop-shapes.js" />
+  <link rel="modulepreload" href="./js/shop-signs.js" />
+  <link rel="modulepreload" href="./js/shop-doors.js" />
+  <link rel="modulepreload" href="./js/shop-visits.js" />
+  <link rel="modulepreload" href="./js/sun-shafts.js" />
+  <link rel="modulepreload" href="./js/car-paint.js" />
+  <link rel="modulepreload" href="./js/street-mirror.js" />
+  <link rel="modulepreload" href="./js/quality-settings.js" />
+  <link rel="modulepreload" href="./js/quality-panel.js" />
+  <link rel="modulepreload" href="./js/render-quality.js" />
+  <link rel="modulepreload" href="./js/audio-synthesis.js" />
+  <link rel="modulepreload" href="./js/audio-events.js" />
+  <link rel="modulepreload" href="./js/audio-samples.js" />
+  <link rel="modulepreload" href="./js/audio-sources.js" />
+  <link rel="modulepreload" href="./js/audio-acoustics.js" />
+  <link rel="modulepreload" href="./js/audio-system.js" />
+  <link rel="modulepreload" href="./js/engine-materials.js" />
+  <link rel="modulepreload" href="./js/engine-compiler.js" />
+  <link rel="modulepreload" href="./js/engine-watch.js" />
+  <link rel="modulepreload" href="./js/engine-scene.js" />
+  <link rel="modulepreload" href="./js/engine-lamps.js" />
+  <link rel="modulepreload" href="./js/engine-view.js" />
+  <link rel="modulepreload" href="./js/main.js" />
+  <link rel="preload" href="./js/tree-geodata.bin.gz" as="fetch" crossorigin />
+  <link rel="preload" href="./js/building-geodata.bin.gz" as="fetch" crossorigin />
+  </template>
+  <script type="module" src="./js/start.js"></script>
+  <!-- Inter (UI) & Overpass (street-name signs: modelled on Highway Gothic, the US road sign typeface) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&amp;family=Overpass:wght@600;700&amp;display=swap" />
+  <link rel="stylesheet" href="./css/style.css?v=20261022-repo-link" />
+  <link rel="stylesheet" href="./css/start.css" />
+  <link rel="stylesheet" href="./css/track.css" />
+</head>
+<body class="is-choosing">
+  <!-- Icon sprite (24 × 24 stroke icons, drawn in currentColor) -->
+  <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.4" r="2"/><path d="M12.3 8.2 10.8 13.8M10.8 13.8 9.2 17.2 7.2 20.5M10.8 13.8l2.4 3 1.6 3.8M12.3 8.6 9.6 10.2l-.8 2.6M12.3 8.6l2.1 2.4 2.4.8"/></symbol>
+      <symbol id="i-car" viewBox="0 0 24 24"><path d="M9.6 4.8V3.4a.6.6 0 0 1 .6-.6h3.6a.6.6 0 0 1 .6.6v1.4"/><path d="m5.2 10.5 1.4-4.1A2.2 2.2 0 0 1 8.7 4.8h6.6a2.2 2.2 0 0 1 2.1 1.6l1.4 4.1"/><rect x="3" y="10.5" width="18" height="6.5" rx="2"/><path d="M6 17v2.6M18 17v2.6M6.6 13.8h1.6M15.8 13.8h1.6"/></symbol>
+      <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.6"/><circle cx="18.5" cy="16.5" r="3.6"/><path d="M5.5 16.5 9.3 9.6h6.3M11.6 16.5 9.3 9.6M11.6 16.5l4-6.9M5.5 16.5h6.1M15.6 9.6l2.9 6.9M15.6 9.6 14.8 7h2.4M8 8.4h2.8"/></symbol>
+      <symbol id="i-heli" viewBox="0 0 24 24"><path d="M3.5 4h15M11 4v3.2"/><path d="M6 12.2a5 5 0 0 1 5-5h1.6a4.4 4.4 0 0 1 4.4 4.4V15H8.8A2.8 2.8 0 0 1 6 12.2z"/><path d="M17 11h4.2M21.2 8.8v4.4M7 19h10.5M9.5 15v4M15 15v4"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
+      <symbol id="i-worlds" viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/><path d="M5.6 15.500 7 12.500l1.400 3M15 15.500c1.300-2.700 2.600-2.700 4 0"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.4 3.2M6.6 6.6A15.6 15.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1.1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="i-quality" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+      <symbol id="i-blur" viewBox="0 0 24 24"><path d="M2 8h7M4 12h5M2 16h7"/><circle cx="16" cy="12" r="5"/></symbol>
+      <symbol id="i-sound-off" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM16 9l6 6M22 9l-6 6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6.5 9 12l5.5 5.5"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></symbol>
+      <symbol id="i-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.6l6.3.7M20.6 10.6l-6.3.7M12 14.4v6.3"/></symbol>
+      <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8.5" width="18" height="11.5" rx="2.4"/><path d="M6.5 8.5 16.5 4M13.5 12.5h4M13.5 16h4"/><circle cx="8.6" cy="14.2" r="2.6"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="12.4" height="11" rx="2.4"/><path d="m15.2 10.4 6-3.4v10l-6-3.4"/></symbol>
+      <symbol id="i-donut" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="3"/><path d="M8 7.2l1 .9M15.6 6.8l-.5 1.2M17.4 13.4l-1.2-.4M7.2 14.2l1.2-.5M13 17.4l-.3-1.2"/></symbol>
+      <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2.2" y="5.6" width="19.6" height="12.8" rx="2.2"/><circle cx="12" cy="12" r="3.1"/><path d="M5.6 9v.01M18.4 15v.01"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.8 4.5 5.6v6c0 4.6 3.1 7.900 7.5 9.600 4.400-1.700 7.500-5 7.500-9.600v-6z"/><path d="m8.600 11.800 2.400 2.400 4.400-4.700"/></symbol>
+      <symbol id="i-pizza" viewBox="0 0 24 24"><path d="M12 21.200 3.600 6.800c5-3 11.800-3 16.800 0z"/><path d="M5.200 9.500c4-2.200 9.600-2.200 13.600 0"/><circle cx="10" cy="12" r="1.100"/><circle cx="14" cy="12.600" r="1.100"/><circle cx="12" cy="16.200" r="1.100"/></symbol>
+      <symbol id="i-horn" viewBox="0 0 24 24"><circle cx="5.800" cy="13.500" r="3.300"/><path d="M9 12.600 17 9M9 14.400l8 3.600M17 6.500c1.700 0 3 3.100 3 7s-1.300 7-3 7-3-3.100-3-7 1.300-7 3-7z"/></symbol>
+      <!-- The Blauwe Bliksem logo, used everywhere it shows -->
+      <symbol id="logo" viewBox="0 0 24 24"><path d="M14.2 1.8 4.6 13.4h6L8.8 22.2 19.4 9.6h-6.6z"/></symbol>
+      <symbol id="i-candy" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM6.2 11L1.5 6.5v11L6.2 13zM17.8 11l4.7-4.5v11L17.8 13z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2.2l3 6.4 7 .9-5.1 4.9 1.3 7L12 18l-6.2 3.4 1.3-7L2 9.5l7-.9z"/></symbol>
+      <symbol id="i-damage" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5L22 20.5H2zM12.5 9.5l-2 4h3l-2 4"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14.2 1.8 4.6 13.4h6L8.8 22.2 19.4 9.6h-6.6z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><path d="M12 2.5v3.1M12 18.4v3.1M2.5 12h3.1M18.4 12h3.1"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m20 20-4.6-4.6"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.4M12 7.4v.2"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Loading Screen -->
+  <div id="loading-overlay" role="status" aria-live="polite">
+    <div class="loader">
+      <div class="coin" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        <span class="mta-bullet coin-face"><svg class="bolt"><use href="#logo"/></svg></span>
+        <span class="mta-bullet coin-face"><svg class="bolt"><use href="#logo"/></svg></span>
+      </div>
+      <div class="loader-title">Blauwe Bliksem<span>Race Game</span></div>
+      <div class="loader-track" aria-hidden="true"><span id="loading-progress" class="loader-fill"></span></div>
+      <div id="loading-status">Loading...</div>
+      <a class="loader-credit" href="https://github.com/mrdoob/slop-newyork/" target="_blank" rel="noopener noreferrer">Based on slop-newyork by mrdoob</a>
+    </div>
+  </div>
+
+  <div id="flash-message" role="status"></div>
+  <div id="jump-flash" aria-hidden="true"></div>
+  <div id="damage-flash" aria-hidden="true"></div>
+  <div id="creature-meters"></div>
+  <section id="game-over" role="alertdialog" aria-label="Game over" aria-hidden="true">
+    <h2>Game Over</h2>
+    <p class="game-over-score"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><b class="game-over-stars">0</b><span>Best <span class="game-over-best">0</span></span></p>
+    <p class="game-over-again">Press any button</p>
+  </section>
+
+  <section id="shop" aria-label="Garage" inert>
+    <button class="shop-prev" type="button" aria-label="Previous"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+    <div class="shop-card">
+      <div class="shop-picture"><svg class="icon" aria-hidden="true"><use href="#i-damage"/></svg></div>
+      <div class="shop-words" aria-live="polite">
+        <h2 class="shop-name"></h2>
+        <p class="shop-text"></p>
+        <div class="shop-levels"></div>
+      </div>
+      <button class="shop-buy" type="button"></button>
+    </div>
+    <button class="shop-next" type="button" aria-label="Next"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+    <button class="shop-leave" type="button">Gas to buy, brake to drive on</button>
+  </section>
+
+  <!-- 3D WebGPU Viewport Container -->
+  <main id="canvas-container" aria-label="Blauwe Bliksem Race Game"></main>
+
+  <!-- Top-Left: XP Stars -->
+  <header class="hud hud-top-left">
+    <div id="star-meter" class="panel score-meter" title="XP stars">
+      <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>
+      <b class="star-count">0</b>
+      <div class="star-progress">
+        <span class="star-level">Level 1</span>
+        <div class="ability-track"><span class="ability-level"></span></div>
+      </div>
+    </div>
+    <div id="donut-meter" class="panel score-meter" title="Donuts">
+      <svg class="icon" aria-hidden="true"><use href="#i-donut"/></svg>
+      <b class="donut-count">20</b>
+      <div class="ability-track"><span class="ability-level"></span></div>
+    </div>
+    <div id="cash-meter" class="panel score-meter" title="Cash">
+      <svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg>
+      <b class="cash-count">$0</b>
+    </div>
+    <div id="helicopter-boost" class="panel score-meter" title="Helicopter" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg>
+      <b class="boost-count">60</b>
+      <div class="ability-track"><span class="ability-level"></span></div>
+    </div>
+    <div id="candy-boost" class="panel score-meter" title="Mega candy" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-candy"/></svg>
+      <b class="boost-count">15</b>
+      <div class="ability-track"><span class="ability-level"></span></div>
+    </div>
+    <div id="donut-boost" class="panel score-meter" title="More donuts at once" hidden>
+      <span class="boost-times">2x</span>
+      <b class="boost-count">20</b>
+      <div class="ability-track"><span class="ability-level"></span></div>
+    </div>
+  </header>
+
+  <!-- Top-Right Toolbar: Teleport, Map & Clean View -->
+  <div class="hud hud-top-right">
+    <div class="panel fps-meter"><span id="hud-fps" class="fps-ok">60</span> fps</div>
+    <div id="hud-toolbar" class="panel toolbar">
+      <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
+        <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      </button>
+      <button id="btn-open-map" class="tool-btn" type="button" title="Full New York City street map [M]">
+        <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd>M</kbd>
+      </button>
+      <button id="btn-worlds" class="tool-btn" type="button" title="Choose a world [P]">
+        <svg class="icon" aria-hidden="true"><use href="#i-worlds"/></svg><span class="tool-label">Worlds</span><kbd>P</kbd>
+      </button>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button id="btn-wheel" class="tool-btn icon-only" type="button" popovertarget="wheel-popover" title="Steering wheel" aria-label="Steering wheel" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-wheel"/></svg>
+      </button>
+      <button id="btn-radio" class="tool-btn icon-only" type="button" title="Radio Minerva live [R]" aria-label="Radio Minerva live" aria-pressed="false" data-state="off">
+        <svg class="icon" aria-hidden="true"><use href="#i-radio"/></svg>
+      </button>
+      <button id="btn-quality" class="tool-btn icon-only" type="button" popovertarget="quality-popover" title="Picture quality" aria-label="Picture quality">
+        <svg class="icon" aria-hidden="true"><use href="#i-quality"/></svg>
+      </button>
+      <button id="btn-blur" class="tool-btn icon-only" type="button" title="Motion blur on [K]" aria-label="Motion blur" aria-pressed="true">
+        <svg class="icon" aria-hidden="true"><use href="#i-blur"/></svg>
+      </button>
+      <button id="btn-sound" class="tool-btn icon-only" type="button" title="Mute sound [N]" aria-label="Mute sound" aria-pressed="true">
+        <svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>
+      </button>
+      <button id="btn-toggle-hud" class="tool-btn icon-only" type="button" title="Clean view: hide the HUD [H]" aria-label="Hide HUD" aria-pressed="false">
+        <svg class="icon icon-hide" aria-hidden="true"><use href="#i-eye"/></svg><svg class="icon icon-show" aria-hidden="true"><use href="#i-eye-off"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Teleport Destinations (native popover: light-dismiss & Esc) -->
+  <div id="teleport-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Teleport the active player">
+    <div class="pop-title">Teleport to</div>
+    <button id="tp-empire" class="pop-item tp-btn" data-teleport="empire" type="button"><span class="pop-name">Empire State Building</span><span class="pop-sub">5th Ave · Midtown</span></button>
+    <button id="tp-timessq" class="pop-item tp-btn" data-teleport="timessq" type="button"><span class="pop-name">Times Square</span><span class="pop-sub">7th Ave · Theater District</span></button>
+    <button id="tp-chrysler" class="pop-item tp-btn" data-teleport="chrysler" type="button"><span class="pop-name">Chrysler Building</span><span class="pop-sub">Lexington Ave · Midtown East</span></button>
+    <button id="tp-grandcentral" class="pop-item tp-btn" data-teleport="grandcentral" type="button"><span class="pop-name">Grand Central Terminal</span><span class="pop-sub">Park Ave · Midtown East</span></button>
+    <button id="tp-bryant" class="pop-item tp-btn" data-teleport="bryant" type="button"><span class="pop-name">Bryant Park</span><span class="pop-sub">6th Ave · Midtown</span></button>
+    <button id="tp-flatiron" class="pop-item tp-btn" data-teleport="flatiron" type="button"><span class="pop-name">Flatiron Building</span><span class="pop-sub">5th Ave · Flatiron District</span></button>
+    <button id="tp-centralpark" class="pop-item tp-btn" data-teleport="centralpark" type="button"><span class="pop-name">Central Park</span><span class="pop-sub">6th Ave · Central Park South</span></button>
+    <button id="tp-henge" class="pop-item tp-btn" data-teleport="henge" type="button"><span class="pop-name">Manhattanhenge</span><span class="pop-sub">34th St · best at Golden Hour</span></button>
+    <button id="tp-stadium" class="pop-item tp-btn" data-teleport="stadium" type="button"><span class="pop-name">Monster Arena</span><span class="pop-sub">11th Ave · Hudson Yards</span></button>
+    <button id="tp-owtc" class="pop-item tp-btn" data-teleport="owtc" type="button"><span class="pop-name">One World Trade Center</span><span class="pop-sub">Vesey St · Financial District</span></button>
+    <div class="about">
+      <a class="repo-link" href="https://github.com/mrdoob/slop-newyork/" target="_blank" rel="noopener noreferrer" aria-label="Based on Slop New York, on GitHub (opens in a new tab)">Based on Slop New York <span aria-hidden="true">↗</span></a>
+      <p class="sound-credits">Engine recordings, edited: MAN SG 220 (Work With Sounds / Technical Museum of Slovenia, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>), Hot Rod V-8 (Ears68, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>), Moped Motor (JustinBW, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)</p>
+    </div>
+  </div>
+
+  <!-- Picture quality -->
+  <div id="quality-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Picture quality">
+    <div class="pop-title">Quality</div>
+  </div>
+
+  <!-- Steering wheel settings -->
+  <div id="wheel-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Steering wheel">
+    <div class="pop-title">Steering wheel</div>
+    <div id="wheel-status" class="wheel-status"></div>
+    <div id="wheel-buttons"></div>
+    <div class="pop-title">Feel</div>
+    <div id="wheel-options"></div>
+    <button id="wheel-swap" class="pop-item" type="button">Swap gas and reverse</button>
+    <button id="wheel-reset" class="pop-item" type="button">Reset</button>
+  </div>
+
+  <!-- Bottom-Left: Street-Name Signs & Live GPS Radar Minimap -->
+  <div class="hud hud-bottom-left">
+    <div id="hud-location" class="location" aria-live="off"></div>
+    <aside id="minimap-card" class="panel radar" aria-label="Live NYC Street Radar Minimap" title="Open the full New York City street map [M]">
+      <canvas id="minimap-canvas"></canvas>
+      <span class="radar-north" aria-hidden="true">N</span>
+      <kbd class="radar-key">M</kbd>
+    </aside>
+  </div>
+
+  <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
+  <footer class="hud hud-bottom-center">
+    <div class="keys">
+      <div id="hud-controls-hint" class="controls-hint"></div>
+      <button id="keys-toggle" class="keys-toggle" type="button" aria-controls="hud-controls-hint" title="Keys [I]" aria-label="Keys">
+        <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+      </button>
+    </div>
+    <nav id="mode-switch" class="panel mode-switch" aria-label="Third-Person Navigation Mode">
+      <span class="mode-indicator" aria-hidden="true"></span>
+      <button id="mode-person" class="mode-btn" data-mode="person" type="button" title="Person [1]">
+        <svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="mode-label">Walk</span><kbd>1</kbd>
+      </button>
+      <button id="mode-car" class="mode-btn active" data-mode="car" type="button" title="Sports car [2]">
+        <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="mode-label">Drive</span><kbd>2</kbd>
+      </button>
+      <button id="mode-cyclist" class="mode-btn" data-mode="cyclist" type="button" title="Cyclist [3]">
+        <svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="mode-label">Cycle</span><kbd>3</kbd>
+      </button>
+      <button id="mode-helicopter" class="mode-btn" data-mode="helicopter" type="button" title="Helicopter [4]">
+        <svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="mode-label">Fly</span><kbd>4</kbd>
+      </button>
+    </nav>
+  </footer>
+
+  <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
+  <div class="hud hud-bottom-right">
+    <section id="hud-cluster" class="panel cluster" aria-label="Vehicle telemetry and camera">
+      <div class="gauge">
+        <div class="gauge-top">
+          <span id="hud-active-mode" class="gauge-label">Sports Car</span>
+          <span class="gauge-alt"><span class="gauge-alt-label">Alt</span> <span id="hud-altitude">0</span> m</span>
+        </div>
+        <canvas id="speedometer" class="dial" width="480" height="480" role="img" aria-label="Speed"></canvas>
+        <div class="abilities">
+          <div id="damage-meter" class="ability" title="Damage"><svg class="icon" aria-hidden="true"><use href="#i-damage"/></svg><div class="ability-track"><span class="ability-level"></span></div></div>
+          <div id="nitro-meter" class="ability" title="Nitro"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><div class="ability-track"><span class="ability-level"></span></div></div>
+        </div>
+      </div>
+      <div id="camera-switch" class="camera-switch">
+        <button id="cam-prev" class="icon-btn" type="button" title="Previous camera" aria-label="Previous camera">
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+        </button>
+        <button id="cam-menu-btn" class="camera-current" type="button" popovertarget="camera-popover" title="All cameras [V cycles]">
+          <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span id="hud-active-camera">3rd-Person Chase</span><kbd>V</kbd>
+        </button>
+        <button id="cam-next" class="icon-btn" type="button" title="Next camera [V]" aria-label="Next camera">
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Touch input stays available in clean view; the map temporarily suspends it. -->
+  <section id="touch-controls" aria-label="Touch controls" hidden>
+    <div class="touch-movement">
+      <div id="touch-stick" role="group" aria-label="Movement joystick: drag up or down to move, left or right to turn">
+        <span class="touch-stick-axis" aria-hidden="true"></span>
+        <span id="touch-stick-knob" aria-hidden="true"></span>
+      </div>
+      <span class="touch-caption">Move &amp; steer</span>
+    </div>
+    <p class="touch-look-hint">Drag to look · Pinch to zoom</p>
+    <div class="touch-actions" role="group" aria-label="Hold to perform an action">
+      <button class="touch-action" data-touch-action="up" type="button" aria-label="Jump" aria-pressed="false" hidden>
+        <span aria-hidden="true">↑</span><span data-touch-label="up">Jump</span>
+      </button>
+      <button class="touch-action" data-touch-action="down" type="button" aria-label="Descend" aria-pressed="false" hidden>
+        <span aria-hidden="true">↓</span><span data-touch-label="down">Descend</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- All Cameras: 3 Follow Cameras + 7 Iconic NYC Vantage Cameras + Auto-Director Drone -->
+  <div id="camera-popover" class="popover" popover data-side="above" data-anchor="hud-cluster" data-align="hud-cluster" aria-label="Multiple Camera Angles">
+    <div class="pop-title">Follow</div>
+    <button id="cam-chase" class="pop-item cam-btn active" data-camera="chase" type="button"><span class="pop-name">3rd-Person Chase</span><kbd>5</kbd></button>
+    <button id="cam-action" class="pop-item cam-btn" data-camera="action" type="button"><span class="pop-name">Low-Angle Action</span><kbd>6</kbd></button>
+    <button id="cam-pov" class="pop-item cam-btn" data-camera="pov" type="button"><span class="pop-name">Dashboard View</span><kbd>7</kbd></button>
+    <div class="pop-title">Scenic</div>
+    <button id="cam-centralPark" class="pop-item cam-btn" data-camera="centralPark" type="button"><span class="pop-name">Central Park Oasis</span></button>
+    <button id="cam-fifthAve" class="pop-item cam-btn" data-camera="fifthAve" type="button"><span class="pop-name">5th Ave &amp; Empire State</span><kbd>8</kbd></button>
+    <button id="cam-timesSquare" class="pop-item cam-btn" data-camera="timesSquare" type="button"><span class="pop-name">Times Square Crossroads</span><kbd>9</kbd></button>
+    <button id="cam-chryslerGCT" class="pop-item cam-btn" data-camera="chryslerGCT" type="button"><span class="pop-name">42nd St · Chrysler &amp; GCT</span><kbd>0</kbd></button>
+    <button id="cam-observatory" class="pop-item cam-btn" data-camera="observatory" type="button"><span class="pop-name">Empire State 86th Deck</span></button>
+    <button id="cam-bryantPark" class="pop-item cam-btn" data-camera="bryantPark" type="button"><span class="pop-name">Bryant Park &amp; NYPL</span></button>
+    <button id="cam-waterfront" class="pop-item cam-btn" data-camera="waterfront" type="button"><span class="pop-name">East River &amp; Skyline</span></button>
+    <button id="cam-drone" class="pop-item cam-btn" data-camera="drone" type="button"><span class="pop-name">Auto-Director Aerial</span></button>
+  </div>
+
+  <!-- Full-Screen Interactive New York City Street Map ([M]) -->
+  <section id="fullmap-modal" class="fullmap-modal hidden" role="dialog" aria-modal="true" aria-label="Full New York City Interactive Street Map">
+    <div id="fullmap-canvas-wrap" class="fullmap-canvas-wrap">
+      <canvas id="fullmap-canvas"></canvas>
+    </div>
+
+    <div class="fullmap-header">
+      <div class="panel fullmap-title">
+        <span class="mta-bullet" aria-hidden="true"><svg class="bolt"><use href="#logo"/></svg></span>
+        <div>
+          <h2>Manhattan Street Atlas</h2>
+          <p id="fullmap-player-info" class="fullmap-subtitle">You are at 5th Ave &amp; 35th St</p>
+        </div>
+      </div>
+      <label class="panel fullmap-search-wrap">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="fullmap-search" class="fullmap-search" type="text" placeholder="Search streets &amp; landmarks — Broadway, Canal, Wall St…" aria-label="Search street or landmark" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="close-fullmap-btn" class="panel tool-btn fullmap-close" type="button" title="Close map [M / Esc]">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span class="tool-label">Close</span><kbd>Esc</kbd>
+      </button>
+    </div>
+
+    <div class="map-controls">
+      <div class="panel map-compass" title="True north · Manhattan's street grid runs 29° east of it">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <g id="map-compass-needle">
+            <path d="M22 9.5 25.6 22h-7.2z" fill="#f05a4f"/>
+            <path d="M22 34.5 25.6 22h-7.2z" fill="rgba(255,255,255,0.72)"/>
+            <text x="22" y="8" text-anchor="middle">N</text>
+          </g>
+        </svg>
+      </div>
+      <div class="panel map-zoom">
+        <button id="map-zoom-in" class="icon-btn" type="button" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button id="map-zoom-out" class="icon-btn" type="button" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      </div>
+      <div class="panel map-zoom">
+        <button id="map-center-player" class="icon-btn" type="button" title="Street view around you" aria-label="Center on player"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button>
+        <button id="map-view-all" class="icon-btn" type="button" title="All of Manhattan (125th St to Battery Park)" aria-label="Fit all of Manhattan"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      </div>
+    </div>
+
+    <div class="fullmap-footer">
+      <div class="panel fullmap-status">
+        <span id="fullmap-hover-info">Click anywhere to teleport &amp; set your GPS route · Drag to pan · Scroll to zoom</span>
+      </div>
+    </div>
+
+    <div class="panel fullmap-legend">
+      <span class="legend-item"><span class="legend-swatch player-swatch"></span>You</span>
+      <span class="legend-item"><span class="legend-swatch landmark-swatch"></span>Landmark</span>
+      <span class="legend-item"><span class="legend-swatch gps-swatch"></span>GPS route</span>
+      <span class="legend-item"><span class="legend-swatch bridge-swatch"></span>Bridge / Hwy</span>
+      <span id="fullmap-counts" class="legend-counts"></span>
+    </div>
+  </section>
+
+</body>
+</html>
