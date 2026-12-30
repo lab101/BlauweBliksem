@@ -37,6 +37,12 @@ const CARS = [
   { kind: 'icecream', label: 'Ice Cream Van', special: true, halfWidth: 1, halfLength: 2.84, mass: 2900, engine: 'icecream', speed: 31, acceleration: 4.2, grip: 8.4, agility: 1.05, chase: [8, 3.5], eye: [1.85, 1.0] }
 ];
 
+// How hard they brake (m/s²): much harder than real ones, a light sports car the hardest and the bus the least.
+// The tyres only feel the brake in CARS, or the one of the drive: they keep the grip to steer while braking
+const STOPS = {
+  supercar: 21.4, sports: 18.6, police: 15, scooter: 14.3, sedan: 14.3, taxi: 13.9, suv: 13.2, minivan: 13.2, icecream: 12.9, pickup: 12.9, van: 12.1, monster: 12.1, bus: 11.1
+};
+
 // Emblems on the vehicles with a shape of their own: size, x, y, z, tilt
 const EMBLEMS = {
   sports: [[0.1, 0, 0.62, 2.2], [0.11, 0, 0.7, -2.27]],
@@ -263,11 +269,12 @@ function createPlayerCars(root, chassis, baseDrive, nitroDrive) {
     chassis.add(parts.body);
     for (const { steerPivot } of parts.wheels) (parts.leans ? parts.body : root).add(steerPivot);
     const pace = (car.speed || baseDrive.speed) / baseDrive.speed;
+    const felt = car.brake || baseDrive.brake, brake = STOPS[car.kind];
     const own = {
       wheelbase: parts.wheelbase,
       grip: car.grip || baseDrive.grip,
       cornering: baseDrive.cornering * (car.grip || baseDrive.grip) / baseDrive.grip * (car.cornering || 1),
-      agility: car.agility || 1, loose: car.loose || 0, brake: car.brake || baseDrive.brake
+      agility: car.agility || 1, loose: car.loose || 0, brake, brakeShare: felt / brake
     };
     return {
       ...car, ...parts,
@@ -285,4 +292,4 @@ function createPlayerCars(root, chassis, baseDrive, nitroDrive) {
   });
 }
 
-export { CARS, createPlayerCars };
+export { CARS, STOPS, createPlayerCars };

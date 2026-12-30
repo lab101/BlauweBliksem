@@ -7,6 +7,7 @@ import { Formats } from "./Textures.ts";
 
 export default class ShadowPass extends RenderPass {
     list = new DrawList();
+    kept = false; // stays as it was drawn before
     private view: number;
     private map: RenderTexture;
 
@@ -22,6 +23,10 @@ export default class ShadowPass extends RenderPass {
 
     set size(size: number) {
         this.map.resize(size, size);
+    }
+
+    add() {
+        if (!this.kept) super.add();
     }
 
     draw() {

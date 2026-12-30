@@ -7,6 +7,7 @@ import { SunShafts } from './sun-shafts.js';
 import { QualitySettings } from './quality-settings.js';
 import { createQualityPanel } from './quality-panel.js';
 import { RenderQuality } from './render-quality.js';
+import { FrameKeeper } from './frame-keeper.js';
 import { RoadRoutes } from './road-routes.js';
 import { createBuiltUp } from './built-up.js';
 import { getLocationLabel, isTypingInField, ROADS, NYC_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
@@ -1194,9 +1195,6 @@ async function initApp() {
       case 'KeyK':
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) motionBlur.toggle();
         break;
-      case 'KeyL':
-        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) renderQuality.showBounce(!renderQuality.bounceOn);
-        break;
       case 'KeyT':
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) battle.summon();
         break;
@@ -1239,6 +1237,7 @@ async function initApp() {
 
   // 6. Animation Loop
   const FRAME_TIME = 1000 / 60, CONTROLS_TIME = 90; // s that the keys are shown at the start
+  const frameKeeper = new FrameKeeper();
   let lastTime = performance.now();
   let nextFrame = lastTime;
   let wantedDonuts = false;
@@ -1262,7 +1261,8 @@ async function initApp() {
   mapSystem.policeMarkers = new PoliceMarkers(police.cars);
   renderer.setAnimationLoop((now) => {
     // At most 60 frames a second. A bit of slack keeps a 60 Hz screen from missing every other frame.
-    if (now < nextFrame - 2) return;
+    if (now < nextFrame - 2 || frameKeeper.waits(now)) return;
+    const started = performance.now();
     nextFrame = Math.max(nextFrame + FRAME_TIME, now);
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
@@ -1375,6 +1375,7 @@ async function initApp() {
 
     showMotion(grading, motionBlur, sunShafts, speedLines, cameraSystem.seat ? cameraSystem.camera : null);
     engineView.render();
+    frameKeeper.frame(now, rawDt * 1000, performance.now() - started);
     if (!warmedUp) {
       warmedUp = true;
       controllerManager.showCar();

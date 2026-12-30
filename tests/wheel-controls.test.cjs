@@ -61,6 +61,13 @@ for (const gas of [0, 2]) {
   });
 }
 
+test('the brake of a strong car is let go in time, so it stops without rolling back', () => {
+  const { entity, keys, send } = harness({ speed: 0.3 });
+  entity.drive = { brake: 30 };
+  send({ pedals: [0, 1, 0] });
+  assert.ok(keys.backward > 0.3 && keys.backward * 30 / 60 < 0.3);
+});
+
 test('the brake works against the motion and does nothing once stopped', () => {
   const { entity, keys, send } = harness({ speed: 20 });
   const braking = { pedals: [0, 1, 0] };

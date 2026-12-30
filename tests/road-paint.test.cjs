@@ -178,7 +178,7 @@ const { buildRoadPaint, createRoadPaintChunkBuilder } = loadModule(roadPaintSrc,
 
 const { setupSceneCulling, updateSceneCulling } = loadModule(sceneCullingSrc, {
   filename: 'scene-culling.js',
-  imports: { 'three/webgpu': THREE }
+  imports: { 'three/webgpu': THREE, './draw-cells.js': loadModule(readFileSync(join(__dirname, '../js/draw-cells.js'), 'utf8')) }
 });
 
 test('buildRoadPaint splits markings into spatial chunks that cull with distance, with padded bounds', () => {

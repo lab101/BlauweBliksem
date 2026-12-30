@@ -27,6 +27,35 @@ function faceCamera([way, up, right]) {
   return camera;
 }
 
+// A shadow map that is drawn every other frame, with the camera it was drawn for. Only what moves far away is in it
+class HalfRate {
+  constructor(camera, pass) {
+    Object.assign(this, { camera, pass, size: 0, projection: new THREE.Matrix4(), world: new THREE.Matrix4(), way: new THREE.Vector3(), left: 0, right: 0 });
+  }
+
+  // After the camera was set for this frame
+  update(size) {
+    const { camera, pass, projection, world, way } = this, now = camera.matrixWorld.elements, old = world.elements;
+    // Not after a jump, where the old map shows another place
+    const near = way.set(now[12] - old[12], now[13] - old[13], now[14] - old[14]).lengthSq() < 400;
+    pass.kept = !pass.kept && near && size === this.size;
+    if (pass.kept) {
+      camera.projectionMatrix.copy(projection);
+      camera.projectionMatrixInverse.copy(projection).invert();
+      camera.matrixWorld.copy(world);
+      camera.matrixWorldInverse.copy(world).invert();
+      camera.left = this.left;
+      camera.right = this.right;
+      return;
+    }
+    this.size = size;
+    projection.copy(camera.projectionMatrix);
+    world.copy(camera.matrixWorld);
+    this.left = camera.left;
+    this.right = camera.right;
+  }
+}
+
 // The city as drawn by the city engine. three.js keeps the scene and makes its shaders, but draws none of the frames
 class EngineView {
   constructor({ renderer, scene, camera, lighting, container }) {
@@ -46,6 +75,7 @@ class EngineView {
     this.view = this.compiler.addView('solid', camera);
     this.glass = this.compiler.addView('forward', camera);
     this.shadowViews = this.shadowCameras.map((cam) => this.compiler.addView('shadow', cam));
+    this.farShadow = new HalfRate(this.shadowCameras[1], this.engine.shadows[1]);
     this.skyViews = ENVIRONMENT.map((face) => this.compiler.addView('skyCube', faceCamera(face)));
     this.skyPart = null;
     this.places = []; // that the player can use
@@ -156,6 +186,7 @@ class EngineView {
     const { compiler, camera, scene, lighting: { sunLight }, engine } = this;
     camera.updateMatrixWorld();
     sunLight.shadow.updateMatrices(sunLight, camera);
+    this.farShadow.update(sunLight.shadow.mapSize.x);
     const { width, height } = this.canvas, { scale } = engine.renderer;
     compiler.resize(Math.round(width * scale), Math.round(height * scale));
     // First what all share, so that the objects find the values of this frame

@@ -257,6 +257,23 @@ test('car steering follows speed and reverses direction when backing up', () => 
   assert.equal(stopped.car.speed, 0);
 });
 
+test('strong brakes stop the car sooner and leave the tyres the grip to steer', () => {
+  const drive = { speed: 60, reverseSpeed: 10, acceleration: 8, powerSpeed: 25, rolling: 0.18, drag: 0.0007, coast: 0.6, wheelbase: 2.76, grip: 13, cornering: 15 };
+  const stop = (brakes) => {
+    const sim = carDynamicsHarness({ speed: 150 / 3.6, drive: { ...drive, ...brakes } });
+    sim.controller.keys.backward = 1;
+    sim.controller.keys.left = 0.5;
+    let time = 0;
+    for (; sim.car.speed > 0.3 && time < 10; time += 1 / 60) sim.advance(1 / 60);
+    return { time, turned: sim.car.heading, aside: Math.hypot(sim.car.vx, sim.car.vz) };
+  };
+  const before = stop({ brake: 12.6 }), after = stop({ brake: 20, brakeShare: 12.6 / 20 });
+  assert.ok(after.time < before.time * 0.75);
+  assert.ok(after.turned / after.time > before.turned / before.time * 0.85, 'it turns in as quickly');
+  assert.ok(Math.abs(after.turned) < 1, 'it does not spin');
+  assert.ok(after.aside < before.aside * 1.35, 'it slides about as little');
+});
+
 test('car changes direction after braking with residual turning and sideways motion', () => {
   for (const direction of [-1, 1]) {
     for (const hz of [30, 60, 120]) {

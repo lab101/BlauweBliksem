@@ -3,7 +3,7 @@ import { isPressed, pressedInputs } from './wheel-buttons.js';
 const LEFT_PADDLE = 1 << 4, RIGHT_PADDLE = 1 << 5;
 const STEER_DEAD_ZONE = 0.012; // The wheel rests slightly off centre
 const PEDAL_DEAD_ZONE = 0.03;
-const BRAKE_RATE = 11; // m/s², just above the strongest brake in controllers.js
+const BRAKE_RATE = 11; // m/s², for what has no brakes of its own
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const pedal = (v) => clamp((v - PEDAL_DEAD_ZONE) / (0.97 - PEDAL_DEAD_ZONE), 0, 1);
@@ -126,8 +126,8 @@ class WheelControls {
 
   // Pushes against the current motion, never harder than what stops the vehicle within this frame.
   brake(strength, dt) {
-    const speed = this.controller.getActiveEntity().speed;
-    const limit = Math.max(0, Math.abs(speed) - 0.05) / (BRAKE_RATE * dt);
+    const { speed, drive } = this.controller.getActiveEntity();
+    const limit = Math.max(0, Math.abs(speed) - 0.05) / (Math.max(BRAKE_RATE, (drive?.brake ?? 0) * 1.05) * dt);
     return -Math.sign(speed) * Math.min(strength, limit);
   }
 }

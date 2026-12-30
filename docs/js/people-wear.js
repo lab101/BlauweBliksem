@@ -23,6 +23,8 @@ function material() {
   return mat;
 }
 
+const WEAR_REACH = 1.6; // m around the bone that carries it
+
 // What people wear and carry: one draw for each kind of thing, moved by the bones of whoever has it
 function createWear(group, bones) {
   const shared = material(), kinds = {};
@@ -35,6 +37,10 @@ function createWear(group, bones) {
     mesh.name = 'PeopleWear';
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData = { spots: { most: ROOM, at(i, out) {
+      for (let k = 0; k < 3; k++) out[k] = data.place.array[i * 4 + k];
+      out[3] = WEAR_REACH;
+    } } };
     group.add(mesh);
     kinds[kind] = { bone: bones[bone] * 8, geometry, data, count: 0 };
   }

@@ -18,6 +18,7 @@ import { createNitroFlames } from './nitro-flames.js';
 import { ColorGrade, showMotion } from './post-processing.js';
 import { QualitySettings } from './quality-settings.js';
 import { RenderQuality } from './render-quality.js';
+import { FrameKeeper } from './frame-keeper.js';
 import { SpeedLines } from './speed-lines.js';
 import { createSpeedometer } from './speedometer.js';
 import { SunShafts } from './sun-shafts.js';
@@ -122,8 +123,7 @@ async function startTrack() {
   const quality = new QualitySettings(window.localStorage, applyQuality);
   function applyQuality(levels) {
     renderQuality.apply(levels);
-    // The shade in corners is baked, and so is the light from surface to surface: the live one would take it for neon
-    engine.ao.enabled = engine.gi.enabled = false;
+    engine.ao.enabled = false; // The shade in corners is baked
   }
   applyQuality(quality.levels);
 
@@ -219,9 +219,11 @@ async function startTrack() {
   window.__inspect?.({ renderer, scene, engineView, lightingSystem: lighting, cameraSystem, controllerManager: controllers, colliders: world.colliders, world, laps, reset, toGrid, mapMenu });
 
   const moving = [car.mesh, startLights.group, ...world.rotors];
+  const frameKeeper = new FrameKeeper();
   let last = performance.now(), next = last, elapsed = 0, first = true, ready = false, lost = 0;
   renderer.setAnimationLoop((now) => {
-    if (now < next - 2) return;
+    if (now < next - 2 || frameKeeper.waits(now)) return;
+    const started = performance.now(), gap = now - last;
     next = Math.max(next + FRAME_TIME, now);
     const wall = Math.min(Math.max((now - last) / 1000, 0.001), 0.05), paused = mapMenu.open || !ready, dt = paused ? 1e-6 : wall;
     menus.countFrame((now - last) / 1000);
@@ -278,6 +280,7 @@ async function startTrack() {
     const tilt = Math.asin(Math.max(-1, Math.min(1, _ahead.y)));
     grading.setUniform('heat', [HEAT, 0.5 + Math.tan(tilt) / Math.tan(camera.fov * Math.PI / 360) / 2, 0, 0]);
     engineView.render();
+    frameKeeper.frame(now, gap, performance.now() - started);
     if (!first) return;
     first = false;
     controllers.showCar();

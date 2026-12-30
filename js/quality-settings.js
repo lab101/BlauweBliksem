@@ -1,7 +1,7 @@
 const SAVED = 'nyc-quality';
 const LEVELS = ['low', 'medium', 'high', 'ultra'];
 const LEVEL_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Very high' };
-const ITEMS = { resolution: 'Resolution', shadows: 'Shadows', lights: 'Lights', reflections: 'Reflections', shading: 'Glow and shading', bounce: 'Coloured light', buildings: 'Buildings', grass: 'Grass', people: 'People' };
+const ITEMS = { resolution: 'Resolution', shadows: 'Shadows', lights: 'Lights', reflections: 'Reflections', shading: 'Glow and shading', buildings: 'Buildings', grass: 'Grass', people: 'People' };
 
 const preset = (level) => Object.fromEntries(Object.keys(ITEMS).map((item) => [item, level]));
 

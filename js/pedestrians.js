@@ -1421,6 +1421,8 @@ function createPersonMaterial(pose, detail = 1) {
 // ============================================================================
 // 4. CROWD: ONE INSTANCED, SKINNED DRAW PER LEVEL OF DETAIL
 // ============================================================================
+const PERSON_REACH = 2.6; // m
+
 class PersonCrowd {
   /**
    * @param {number} maxCount - most people drawn at once
@@ -1439,6 +1441,13 @@ class PersonCrowd {
       mesh.castShadow = Boolean(castShadow && detail > 0);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
+      // The first bone holds where someone is; with room for what they reach, and for whoever lies or jumps
+      const { array } = pose.value;
+      mesh.userData = { spots: { most: maxCount, at(i, out) {
+        const o = i * STRIDE * 4 + 4;
+        for (let k = 0; k < 3; k++) out[k] = array[o + k];
+        out[3] = PERSON_REACH;
+      } } };
       return { pose, mesh, count: 0, max: maxCount, hasZero: true };
     });
     this.meshes = this.lods.map((l) => l.mesh);

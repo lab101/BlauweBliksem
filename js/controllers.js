@@ -1258,7 +1258,7 @@ class ThirdPersonControllerManager {
       const acceleration = (speed - forward) / step;
       // Braking and cornering share tire grip; air resistance does not use it.
       // The nitro pushes the car itself, so it leaves the tires their grip.
-      const tireAcceleration = nitro ? 0 : acceleration + own.drag * forward * Math.abs(forward);
+      const tireAcceleration = nitro ? 0 : (acceleration + own.drag * forward * Math.abs(forward)) * (forward * throttle < 0 ? own.brakeShare ?? 1 : 1);
       const grip = Math.sqrt(Math.max(0, carGrip ** 2 - tireAcceleration ** 2));
       // A handbrake slide preserves steering while reducing lateral grip; fade it out at low speed.
       const handbrake = forward * throttle < 0 ? Math.abs(throttle) * Math.min(1, Math.abs(forward) / 5) : 0;

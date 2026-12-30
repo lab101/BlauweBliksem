@@ -5,7 +5,6 @@ import Camera from "./passes/Camera.ts";
 import EdgeMaterial from "./passes/EdgeMaterial.ts";
 import EnvironmentPass from "./passes/EnvironmentPass.ts";
 import GBufferPass from "./passes/GBufferPass.ts";
-import GIPass from "./passes/GIPass.ts";
 import GradingMaterial from "./passes/GradingMaterial.ts";
 import LampPass from "./passes/LampPass.ts";
 import LightMaterial from "./passes/LightMaterial.ts";
@@ -30,7 +29,6 @@ export default class CityRenderer {
     ao: AOPass;
     lamps: LampPass;
     light: LightMaterial;
-    gi: GIPass;
     ssr: SSRPass;
     transparent: TransparentPass;
     bloom: BloomPass;
@@ -54,7 +52,6 @@ export default class CityRenderer {
         this.lamps = new LampPass(renderer, this.camera);
         this.light = new LightMaterial(renderer, "light").useCamera(this.camera) as LightMaterial;
         const lit = new ScreenPass(renderer, "light", renderer.getTexture(Textures.LIGHT), this.light, { loadOp: "load" });
-        this.gi = new GIPass(renderer, this.camera);
         this.ssr = new SSRPass(renderer, this.camera);
         this.transparent = new TransparentPass(renderer);
         this.bloom = new BloomPass(renderer);
@@ -65,7 +62,7 @@ export default class CityRenderer {
         const shown = new ScreenPass(renderer, "edges", canvasTexture, new EdgeMaterial(renderer, "edges"));
         renderer.setCanvasColorAttachment(shown.colorAttachments[0]);
         renderer.timeStamps.init();
-        this.passes = [this.environment, ...this.shadows, this.gBuffer, { add: () => this.gi.addGlow() }, this.ao, this.lamps, { add: () => this.gi.addSource() }, lit, this.gi, this.ssr, this.transparent, this.bloom, graded, shown];
+        this.passes = [this.environment, ...this.shadows, this.gBuffer, this.ao, this.lamps, lit, this.ssr, this.transparent, this.bloom, graded, shown];
     }
 
     static formats = Formats;

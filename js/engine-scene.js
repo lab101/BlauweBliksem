@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { shadowMaterial, windowCover } from './engine-materials.js';
+import { looseOf } from './draw-cells.js';
 import { Watch } from './engine-watch.js';
 
 const VERTEX = 1, INDEX = 2, STORAGE = 3;
@@ -100,6 +101,10 @@ class Entry {
     this.x = this.y = this.z = this.r = 0;
     this.measured = -1;
     this.sx = this.sy = this.sz = this.sr = 0;
+    // For the picture and for each shadow map
+    this.cells = object.userData.cells ?? looseOf(object);
+    this.stretches = this.cells && [0, 1, 2].map(() => stretchesOf(this.cells));
+    this.shaded = this.cells && this.stretches.slice(1);
   }
 
   // A new stamp each time the object moved, turned or changed size
@@ -183,6 +188,12 @@ const planesOf = (camera) => {
 function inside(planes, { x, y, z, r }) {
   for (let i = 0; i < 24; i += 4) if (planes[i] * x + planes[i + 1] * y + planes[i + 2] * z + planes[i + 3] < -r) return false;
   return true;
+}
+
+// The parts of a mesh in cells that are in view (draw-cells.js), kept in arrays that are used again each frame
+function stretchesOf(cells) {
+  const most = cells.length;
+  return { length: 0, instanced: cells.instanced, first: new Uint32Array(most), count: new Uint32Array(most) };
 }
 
 // Solid things grouped by pipeline, which spares the GPU most of its changes
@@ -285,9 +296,14 @@ class SceneFeed {
     const entry = this.entry(object), whole = !object.frustumCulled;
     entry.follow();
     if (!whole) entry.measure();
-    const seen = inView && (whole || inside(this.planes, entry));
+    const { cells, stretches } = entry;
+    const seen = inView && (whole || inside(this.planes, entry)) && (!cells || cells.cut(this.planes, this.eye, stretches[0]));
     let shaded = 0;
-    if (casts) for (let i = 0; i < this.shadowPlanes.length; i++) if (whole || inside(this.shadowPlanes[i], entry)) shaded |= 1 << i;
+    if (casts) for (let i = 0; i < this.shadowPlanes.length; i++) {
+      if (this.engine.shadows[i].kept) continue;
+      if (cells && i && this.sunMap && object.userData.inSunMap) continue;
+      if ((whole || inside(this.shadowPlanes[i], entry)) && (!cells || cells.cut(this.shadowPlanes[i], null, stretches[i + 1]))) shaded |= 1 << i;
+    }
     // Its shadow further away comes from the file
     if (this.sunMap && object.userData.inSunMap) shaded &= 1;
     if (!seen && !shaded) return;
@@ -297,6 +313,7 @@ class SceneFeed {
       if (seen) this.show(object, entry, item);
       if (shaded) {
         const part = this.part(item, true);
+        if (cells) part.draw.stretches = entry.shaded;
         if (part.prepare(entry.stamp)) for (let i = 0; i < 2; i++) if (shaded & (1 << i)) this.casters[i].add(part);
       }
     }
@@ -307,12 +324,14 @@ class SceneFeed {
       this.forget(item.cover);
       item.cover = new Part(this, 'solid', item.object, windowCover, item.group);
     }
+    if (entry.cells) item.cover.draw.stretches = entry.stretches;
     if (item.cover.prepare(entry.stamp)) this.shops.cover.add(item.cover);
   }
 
   show(object, entry, item) {
     const part = this.part(item, false), { kind } = item;
     if (!part.prepare(entry.stamp)) return;
+    if (entry.cells) part.draw.stretches = entry.stretches;
     if (kind === 'solid') {
       const { shop } = item.material.userData;
       (shop ? this.shops[shop] : this.solid).add(part);

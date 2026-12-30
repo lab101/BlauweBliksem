@@ -9,8 +9,8 @@ const button = (className, ...children) => {
 };
 const text = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
 
-// The levels for everything, with a row under them for each item. without: items that do nothing in this world
-function createQualityPanel(element, settings, without = []) {
+// The levels for everything, with a row under them for each item.
+function createQualityPanel(element, settings) {
   const switcher = Object.assign(document.createElement('div'), { className: 'quality-levels' });
   const levels = LEVELS.map((level) => {
     const choice = button('quality-level', LEVEL_NAMES[level]);
@@ -21,7 +21,7 @@ function createQualityPanel(element, settings, without = []) {
     switcher.append(choice);
     return [level, choice];
   });
-  const rows = Object.entries(ITEMS).filter(([item]) => !without.includes(item)).map(([item, name]) => {
+  const rows = Object.entries(ITEMS).map(([item, name]) => {
     const value = text('output', ''), row = button('pop-item quality-item', text('span', name), value);
     row.addEventListener('click', () => {
       settings.next(item);

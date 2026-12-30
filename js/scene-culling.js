@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Cells, growTree } from './draw-cells.js';
 
 // Spatial culling for the island-wide static geometry. Most of Manhattan's street furniture and building massing is
 // built as a handful of instanced meshes spanning the whole island (bounding spheres ~7 km across), which three.js can
@@ -10,6 +11,8 @@ import * as THREE from 'three/webgpu';
 //    a layer only the shadow cascade cameras render (they cull the cells outside the ~300 m the cascades cover); the
 //    originals stop casting. The stand-ins share one material per face side, so a cell costs one draw.
 // 3. Splits the remaining large batches into cells for view-frustum culling, keeping their full draw distance.
+// 4. Puts what is in all of those, and in the big meshes in one piece, in the order of a tree of small cells, so that
+//    the engine draws only the parts in view (draw-cells.js).
 
 const SHADOW_PROXY_LAYER = 3;
 const SHADOWLESS_LAYER = 4; // only the view camera sees it: the shadow cascades don't even look at what casts nothing
@@ -21,9 +24,11 @@ const PROXY_CELL = 500; // the far cascade spans ~400 m at street level: a casca
 const STATIC_CELL = 1000;
 const WORTH_A_DRAW = 8000; // triangles
 const WORTH_A_FAR_DRAW = 20000;
+const WORTH_CUTTING = 4000;
 
 const _m = new THREE.Matrix4();
 const _wm = new THREE.Matrix4();
+const _still = new THREE.Matrix4();
 const _size = new THREE.Vector3();
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -77,6 +82,65 @@ function isStaticMesh(o) {
   return o.isMesh && !o.isSkinnedMesh && o.visible && o.frustumCulled !== false && !o.morphTargetInfluences;
 }
 
+// The instances of `ids` in the order of a tree of cells, and that tree. For a mesh that stands where its parent does
+function cutInstances(matrices, ids, geometry, world, reach) {
+  const triangles = triangleCount(geometry);
+  if (ids.length < 2 || ids.length * triangles < WORTH_CUTTING) return { ids, cells: null };
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const { center, radius } = geometry.boundingSphere, balls = new Float32Array(ids.length * 4), n = ids.length;
+  const xs = new Float32Array(n), zs = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    _wm.multiplyMatrices(world, _m.fromArray(matrices, ids[i] * 16));
+    _a.copy(center).applyMatrix4(_wm);
+    xs[i] = balls[i * 4] = _a.x;
+    balls[i * 4 + 1] = _a.y;
+    zs[i] = balls[i * 4 + 2] = _a.z;
+    balls[i * 4 + 3] = radius * _wm.getMaxScaleOnAxis();
+  }
+  const tree = growTree(xs, zs, n, triangles);
+  if (tree.first.length === 1) return { ids, cells: null };
+  const cells = new Cells(tree, (i, out) => { for (let k = 0; k < 4; k++) out[k] = balls[i * 4 + k]; }, 0, reach);
+  return { ids: Array.from(tree.order, (i) => ids[i]), cells };
+}
+
+// The same for the triangles of a mesh in one piece. Gives its indices in the new order
+function cutTriangles(geometry, world) {
+  const { index, attributes: { position } } = geometry, n = (index ? index.count : position.count) / 3;
+  const corner = (i) => index ? index.array[i] : i, balls = new Float32Array(n * 4), xs = new Float32Array(n), zs = new Float32Array(n);
+  for (let t = 0; t < n; t++) {
+    _a.fromBufferAttribute(position, corner(t * 3)).applyMatrix4(world);
+    _b.fromBufferAttribute(position, corner(t * 3 + 1)).applyMatrix4(world);
+    _c.fromBufferAttribute(position, corner(t * 3 + 2)).applyMatrix4(world);
+    const o = t * 4, x = xs[t] = balls[o] = (_a.x + _b.x + _c.x) / 3, y = balls[o + 1] = (_a.y + _b.y + _c.y) / 3, z = zs[t] = balls[o + 2] = (_a.z + _b.z + _c.z) / 3;
+    balls[o + 3] = Math.max(Math.hypot(_a.x - x, _a.y - y, _a.z - z), Math.hypot(_b.x - x, _b.y - y, _b.z - z), Math.hypot(_c.x - x, _c.y - y, _c.z - z));
+  }
+  const tree = growTree(xs, zs, n, 1);
+  if (tree.first.length === 1) return null;
+  const order = new (position.count > 65535 ? Uint32Array : Uint16Array)(n * 3);
+  tree.order.forEach((t, i) => { for (let k = 0; k < 3; k++) order[i * 3 + k] = corner(t * 3 + k); });
+  return { order, cells: new Cells(tree, (t, out) => { for (let k = 0; k < 4; k++) out[k] = balls[t * 4 + k]; }, 3) };
+}
+
+function cutMesh(mesh) {
+  const { geometry } = mesh, { drawRange, attributes } = geometry;
+  // Vertices that the shader moves may land outside their cell
+  if (mesh.material.positionNode || mesh.material.vertexNode) return;
+  if (mesh.isInstancedMesh || geometry.isInstancedBufferGeometry || Array.isArray(mesh.material) || mesh.userData.cells) return;
+  if (drawRange.start !== 0 || drawRange.count !== Infinity || triangleCount(geometry) < WORTH_CUTTING || attributes.position.isInterleavedBufferAttribute) return;
+  const cut = cutTriangles(geometry, mesh.matrixWorld);
+  if (!cut) return;
+  const ordered = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(attributes)) ordered.setAttribute(name, attribute);
+  ordered.setIndex(new THREE.BufferAttribute(cut.order, 1));
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  ordered.boundingSphere = geometry.boundingSphere;
+  ordered.boundingBox = geometry.boundingBox;
+  ordered.name = geometry.name;
+  ordered.userData = geometry.userData;
+  mesh.geometry = ordered;
+  mesh.userData.cells = cut.cells;
+}
+
 function copyObjectState(dst, src) {
   dst.name = src.name;
   dst.castShadow = src.castShadow;
@@ -96,7 +160,7 @@ function copyObjectState(dst, src) {
 
 // One InstancedMesh per `cell` x `cell` m square of the instances' positions, sharing the source's vertex data and
 // material (so the same shader pipeline) with its per-instance data split up
-function chunkInstancedMesh(mesh, cell) {
+function chunkInstancedMesh(mesh, cell, reach) {
   const n = mesh.count;
   const src = mesh.instanceMatrix.array;
   const cells = new Map();
@@ -111,7 +175,8 @@ function chunkInstancedMesh(mesh, cell) {
   if (!geo0.boundingBox) geo0.computeBoundingBox();
   const attrs = Object.entries(geo0.attributes);
   const chunks = [];
-  for (const ids of cells.values()) {
+  for (const together of cells.values()) {
+    const { ids, cells: parts } = cutInstances(src, together, geo0, mesh.matrixWorld, reach);
     const geo = new THREE.BufferGeometry();
     geo.setIndex(geo0.index);
     for (const [name, a] of attrs) {
@@ -138,6 +203,7 @@ function chunkInstancedMesh(mesh, cell) {
       chunk.instanceColor = new THREE.InstancedBufferAttribute(arr, 3);
     }
     copyObjectState(chunk, mesh);
+    if (parts) chunk.userData.cells = parts;
     chunk.computeBoundingSphere();
     chunks.push(chunk);
   }
@@ -163,9 +229,9 @@ function proxyableMaterial(mat) {
     !mat.maskNode && !mat.maskShadowNode && !mat.depthNode && !mat.displacementMap;
 }
 
-function replaceWithChunks(mesh, cell) {
+function replaceWithChunks(mesh, cell, reach) {
   const parent = mesh.parent;
-  const chunks = chunkInstancedMesh(mesh, cell);
+  const chunks = chunkInstancedMesh(mesh, cell, reach);
   parent.remove(mesh);
   chunks.forEach((chunk, k) => {
     parent.add(chunk);
@@ -234,7 +300,7 @@ function setupSceneCulling(scene, roots, shadow = null, view = null) {
       continue;
     }
     const cell = cellFor(mesh, Math.min(600, Math.max(250, cullDist * 0.5)), 1200);
-    for (const chunk of replaceWithChunks(mesh, cell)) {
+    for (const chunk of replaceWithChunks(mesh, cell, cullDist)) {
       const sphere = chunk.boundingSphere.clone().applyMatrix4(chunk.matrixWorld);
       pushCulled(chunk, sphere, cullDist);
       if (triangleCount(chunk.geometry) <= 250) chunkedProps.add(chunk);
@@ -368,7 +434,9 @@ function setupSceneCulling(scene, roots, shadow = null, view = null) {
       for (const list of entry.cells.values()) {
         const n = list.length / 16;
         const mesh = new THREE.InstancedMesh(entry.geometry, entry.material, n);
-        mesh.instanceMatrix.array.set(list);
+        const { ids, cells } = cutInstances(list, Array.from({ length: n }, (_, i) => i), entry.geometry, _still);
+        ids.forEach((id, j) => { for (let k = 0; k < 16; k++) mesh.instanceMatrix.array[j * 16 + k] = list[id * 16 + k]; });
+        if (cells) mesh.userData.cells = cells;
         mesh.computeBoundingSphere();
         addProxy(mesh);
       }
@@ -377,8 +445,10 @@ function setupSceneCulling(scene, roots, shadow = null, view = null) {
       for (const list of bySide.values()) {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
-        g.computeBoundingSphere();
-        addProxy(new THREE.Mesh(g, proxyMaterial(side)));
+        const mesh = new THREE.Mesh(g, proxyMaterial(side));
+        cutMesh(mesh);
+        mesh.geometry.computeBoundingSphere();
+        addProxy(mesh);
       }
     }
     for (const cam of cams) cam.layers.enable(SHADOW_PROXY_LAYER);
@@ -389,6 +459,8 @@ function setupSceneCulling(scene, roots, shadow = null, view = null) {
   for (const mesh of largeMeshes) {
     if (!mesh.castShadow) replaceWithChunks(mesh, cellFor(mesh, STATIC_CELL, 8000, WORTH_A_FAR_DRAW));
   }
+
+  for (const root of roots) root.traverse((o) => { if (isStaticMesh(o)) cutMesh(o); });
 
   if (view) {
     view.layers.enable(SHADOWLESS_LAYER);

@@ -1778,11 +1778,6 @@ var Textures = {
   AO: "AO",
   AO_BLUR_H: "AOBlurH",
   AO_BLUR_V: "AOBlurV",
-  GI_GLOW: "GIGlow",
-  GI_SOURCE: "GISource",
-  GI_RAW: "GIRaw",
-  GI_SIDE: "GISide",
-  GI: "GI",
   SSR: "SSR",
   BLOOM: "bloom",
   GRADING: "grading"
@@ -2157,8 +2152,18 @@ var SceneRenderer = class _SceneRenderer {
       for (let v = 0; v < vertexBuffers.length; v++) {
         if (buffers[v] !== vertexBuffers[v]) encoder.setVertexBuffer(v, buffers[v] = vertexBuffers[v]);
       }
-      if (indexBuffer) {
-        if (index !== indexBuffer) encoder.setIndexBuffer(index = indexBuffer, item.indexFormat);
+      if (indexBuffer && index !== indexBuffer) encoder.setIndexBuffer(index = indexBuffer, item.indexFormat);
+      const parts = item.stretches?.[view];
+      if (parts) {
+        const { first, count, instanced } = parts;
+        for (let p = 0; p < parts.length; p++) {
+          if (instanced) {
+            if (indexBuffer) encoder.drawIndexed(item.count, count[p], item.first, 0, first[p]);
+            else encoder.draw(item.count, count[p], item.first, first[p]);
+          } else if (indexBuffer) encoder.drawIndexed(count[p], item.instances, first[p], 0, 0);
+          else encoder.draw(count[p], item.instances, first[p], 0);
+        }
+      } else if (indexBuffer) {
         encoder.drawIndexed(item.count, item.instances, item.first, 0, 0);
       } else encoder.draw(item.count, item.instances, item.first, 0);
     }
@@ -2322,356 +2327,6 @@ var GBufferPass = class extends RenderPass {
   }
 };
 
-// engine/passes/shading.ts
-var readSurface = (
-  /* wgsl */
-  `
-struct Surface { P : vec3f, N : vec3f, V : vec3f, albedo : vec3f, F0 : vec3f, F90 : f32, roughness : f32, coat : f32, ao : f32, kind : f32 }
-
-fn readSurface(at : vec2i, uv : vec2f) -> Surface
-{
-    var s : Surface;
-    let color = textureLoad(gColor, at, 0);
-    let normal = textureLoad(gNormal, at, 0);
-    let material = textureLoad(gMaterial, at, 0);
-    s.P = getWorldFromUVDepth(uv, max(textureLoad(gDepth, at, 0), 1e-9));
-    s.N = normalize(normal.xyz * 2.0 - 1.0 + vec3f(0.0, 1e-5, 0.0));
-    s.V = normalize(camera.worldPosition.xyz - s.P);
-    let base = color.rgb;
-    s.albedo = base * (1.0 - material.y);
-    // material.w: how strongly it shines, for what is not metal
-    s.F0 = mix(vec3f(0.04) * material.w, base, material.y);
-    s.F90 = mix(material.w, 1.0, material.y);
-    s.roughness = max(material.x, 0.045);
-    s.coat = material.z;
-    s.ao = color.a;
-    s.kind = normal.w;
-    return s;
-}
-`
-);
-var brdf = (
-  /* wgsl */
-  `
-fn specular(N : vec3f, V : vec3f, L : vec3f, F0 : vec3f, F90 : f32, roughness : f32) -> vec3f
-{
-    let H = normalize(V + L);
-    let a = roughness * roughness;
-    let a2 = a * a;
-    let NoL = saturate(dot(N, L));
-    let NoV = saturate(dot(N, V)) + 1e-4;
-    let NoH = saturate(dot(N, H));
-    let d = NoH * NoH * (a2 - 1.0) + 1.0;
-    let D = a2 / (PI * d * d);
-    let G = 0.5 / max(NoL * sqrt(a2 + (1.0 - a2) * NoV * NoV) + NoV * sqrt(a2 + (1.0 - a2) * NoL * NoL), 1e-5);
-    let F = F0 + (F90 - F0) * pow(1.0 - saturate(dot(V, H)), 5.0);
-    return min(F * D * G, vec3f(200.0));
-}
-
-// Light from one direction, before its colour
-fn lightSurface(s : Surface, L : vec3f) -> vec3f
-{
-    let NoL = saturate(dot(s.N, L));
-    if (NoL <= 0.0) { return vec3f(0.0); }
-    var c = s.albedo / PI + specular(s.N, s.V, L, s.F0, s.F90, s.roughness);
-    if (s.coat > 0.02) {
-        let shine = s.coat * (0.04 + 0.96 * pow(1.0 - saturate(dot(s.N, s.V)), 5.0));
-        c = c * (1.0 - shine) + specular(s.N, s.V, L, vec3f(0.04), 1.0, 0.08) * s.coat;
-    }
-    return c * NoL;
-}
-
-// How much of an even surrounding a surface mirrors
-fn mirrored(F0 : vec3f, F90 : f32, roughness : f32, NoV : f32) -> vec3f
-{
-    let r = roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
-    let a = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
-    let once = F0 * (a * -1.04 + r.z) + F90 * (a * 1.04 + r.w);
-    // What bounces more than once between the bumps
-    let lost = 1.0 - (r.z + r.w);
-    let average = F0 + (1.0 - F0) * 0.047619;
-    return once * (1.0 + average * lost / (1.0 - average * lost));
-}
-
-// Bright surfaces light their own corners (as three.js does it)
-fn bouncedAO(ao : f32, color : vec3f) -> vec3f
-{
-    let a = color * 2.0404 - 0.3324;
-    let b = color * -4.7951 + 0.6417;
-    let c = color * 2.7552 + 0.6903;
-    return max(((ao * a + b) * ao + c) * ao, vec3f(ao));
-}
-
-fn specularAO(NoV : f32, ao : f32, roughness : f32) -> f32
-{
-    return saturate(pow(NoV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao);
-}
-`
-);
-
-// engine/passes/GIPass.ts
-var SCALE2 = 0.5;
-var SmallMaterial = class extends ScreenMaterial {
-  inputs() {
-    this.addPicture("light", Textures.LIGHT);
-    this.addData("gNormal", Textures.GNORMAL);
-    this.uniforms.addSampler("mySampler");
-  }
-  functions() {
-    return (
-      /* wgsl */
-      `
-fn small(uv : vec2f, hottest : f32) -> vec3f
-{
-    let size = vec2f(textureDimensions(light));
-    var sum = vec3f(0.0);
-    for (var i = 0; i < 4; i++) {
-        let q = uv + (vec2f(f32(i & 1), f32(i >> 1)) * 2.0 - 1.0) / size;
-        if (textureLoad(gNormal, vec2i(q * size), 0).w < 0.2) { continue; }
-        let c = max(textureSampleLevel(light, mySampler, q, 0.0).rgb, vec3f(0.0));
-        sum += c * min(1.0, hottest / max(max(c.r, c.g), max(c.b, 1e-3)));
-    }
-    return sum * 0.25;
-}`
-    );
-  }
-  fragment() {
-    return "return vec4f(small(uv, 4.0), 1.0);";
-  }
-};
-var GISourceMaterial = class extends SmallMaterial {
-  inputs() {
-    super.inputs();
-    this.uniforms.addUniform("boost", [2, 28, 3, 0]);
-    this.addPicture("glow", Textures.GI_GLOW);
-  }
-  fragment() {
-    return "return vec4f(small(uv, uniforms.boost.z) * uniforms.boost.x + textureSampleLevel(glow, mySampler, uv, 0.0).rgb * uniforms.boost.y, 1.0);";
-  }
-};
-var GIMaterial = class extends ScreenMaterial {
-  inputs() {
-    this.uniforms.addUniform("settings", [40, 2, 12, 0]);
-    this.uniforms.addUniform("range", [90, 150, 0.6, 0]);
-    this.addData("linearDepth", Textures.LINEAR_DEPTH);
-    this.addData("gNormal", Textures.GNORMAL);
-    this.addPicture("giSource", Textures.GI_SOURCE);
-    this.uniforms.addSampler("mySampler");
-  }
-  functions() {
-    return (
-      /* wgsl */
-      `
-const HALF_PI = 1.5707964;
-fn viewPosition(uv : vec2f) -> vec3f
-{
-    let size = vec2i(textureDimensions(linearDepth));
-    let d = textureLoad(linearDepth, clamp(vec2i(uv * vec2f(size)), vec2i(0), size - 1), 0).x;
-    return vec3f((uv.x * 2.0 - 1.0) * d / camera.projectionMatrix[0][0], (1.0 - uv.y * 2.0) * d / camera.projectionMatrix[1][1], -d);
-}
-// The bits from one share of the half circle to another
-fn sectors(from1 : f32, to1 : f32) -> u32
-{
-    let a = u32(round(saturate(from1) * 32.0));
-    let count = u32(round(saturate(to1) * 32.0)) - a;
-    if (count == 0u || a > 31u) { return 0u; }
-    return select((1u << count) - 1u, 0xffffffffu, count > 31u) << a;
-}`
-    );
-  }
-  fragment() {
-    return (
-      /* wgsl */
-      `
-    let P = viewPosition(uv) * 0.998;
-    let far = -P.z;
-    if (far > uniforms.range.y) { return vec4f(0.0); }
-    let normalSize = vec2f(textureDimensions(gNormal));
-    let packed = textureLoad(gNormal, vec2i(uv * normalSize), 0);
-    if (packed.w < 0.5) { return vec4f(0.0); }
-    let toView = mat3x3f(camera.viewMatrix[0].xyz, camera.viewMatrix[1].xyz, camera.viewMatrix[2].xyz);
-    let N = normalize(toView * (packed.xyz * 2.0 - 1.0));
-    let V = normalize(-P);
-
-    // Each pixel of a square of 5 has another direction and start, the blur puts them together
-    let cell = vec2i(pixel.xy) % 5;
-    let a = f32((cell.x + 2 * cell.y) % 5);
-    let b = f32((cell.x + 3 * cell.y) % 5);
-    let turn = (a * 5.0 + b + 0.5) / 25.0;
-    let shift = (b * 5.0 + a + 0.5) / 25.0;
-
-    let size = vec2f(textureDimensions(linearDepth));
-    let reach = clamp(uniforms.settings.x * camera.projectionMatrix[1][1] * 0.5 * size.y / far, 12.0, 0.45 * size.y);
-    let slices = uniforms.settings.y;
-    let steps = uniforms.settings.z;
-    let thick = uniforms.range.z + far * 0.01;
-    var sum = vec3f(0.0);
-    for (var slice = 0.0; slice < slices; slice += 1.0) {
-        let phi = PI / slices * (slice + turn);
-        let omega = vec2f(cos(phi), sin(phi));
-        let direction = vec3f(omega, 0.0);
-        let ortho = normalize(direction - dot(direction, V) * V);
-        let axis = normalize(cross(direction, V));
-        let projected = N - axis * dot(N, axis);
-        let n = sign(dot(ortho, projected)) * acos(clamp(dot(normalize(projected), V), -1.0, 1.0));
-        var taken = 0u;
-        for (var side = -1.0; side < 2.0; side += 2.0) {
-            for (var t = 0.0; t < steps; t += 1.0) {
-                let s = (t + shift) / steps;
-                let q = uv + side * vec2f(omega.x, -omega.y) * (s * s * reach + 1.5) / size;
-                if (any(q <= vec2f(0.0)) || any(q >= vec2f(1.0))) { break; }
-                let S = viewPosition(q);
-                if (S.z < -50000.0) { continue; }
-                let to = S - P;
-                let l = normalize(to);
-                let front = side * acos(clamp(dot(l, V), -1.0, 1.0));
-                let back = side * acos(clamp(dot(normalize(to - V * thick), V), -1.0, 1.0));
-                let from1 = (min(front, back) - n) / PI + 0.5;
-                let to1 = (max(front, back) - n) / PI + 0.5;
-                let bits = sectors(from1, to1);
-                let fresh = countOneBits(bits & ~taken);
-                taken |= bits;
-                if (fresh == 0u) { continue; }
-                let facing = dot(normalize(textureLoad(gNormal, vec2i(q * normalSize), 0).xyz * 2.0 - 1.0), l * toView);
-                let weight = f32(fresh) * saturate(dot(N, l)) * abs(sin(front)) * smoothstep(0.1, -0.15, facing);
-                if (weight <= 0.0) { continue; }
-                sum += textureSampleLevel(giSource, mySampler, q, 0.0).rgb * weight;
-            }
-        }
-    }
-    // Per direction PI / slices, per bit PI / 32
-    return vec4f(sum * (PI * PI / 32.0) / slices * smoothstep(uniforms.range.y, uniforms.range.x, far), 1.0);`
-    );
-  }
-};
-var GIBlurMaterial = class extends ScreenMaterial {
-  inputs() {
-    this.uniforms.addUniform("direction", [1, 0, 0, 0]);
-    this.addData("linearDepth", Textures.LINEAR_DEPTH);
-    this.addData("gNormal", Textures.GNORMAL);
-  }
-  functions() {
-    return (
-      /* wgsl */
-      `
-fn normalOf(at : vec2i, scale : vec2f) -> vec3f { return textureLoad(gNormal, vec2i((vec2f(at) + 0.5) * scale), 0).xyz * 2.0 - 1.0; }`
-    );
-  }
-  fragment() {
-    return (
-      /* wgsl */
-      `
-    let at = vec2i(pixel.xy);
-    let size = vec2i(textureDimensions(source));
-    let scale = vec2f(textureDimensions(gNormal)) / vec2f(size);
-    let step = vec2i(uniforms.direction.xy);
-    let depth = textureLoad(linearDepth, at, 0).x;
-    let N = normalOf(at, scale);
-    var sum = vec3f(0.0);
-    var weight = 0.0;
-    for (var i = -2; i <= 2; i++) {
-        let p = clamp(at + step * i, vec2i(0), size - 1);
-        let w = saturate(1.0 - abs(textureLoad(linearDepth, p, 0).x - depth) / (depth * 0.03 * uniforms.direction.z + 0.08)) * saturate(dot(normalOf(p, scale), N) * 2.0 - 0.8) + 0.0001;
-        sum += textureLoad(source, p, 0).rgb * w;
-        weight += w;
-    }
-    return vec4f(sum / weight, 1.0);`
-    );
-  }
-};
-var GIAddMaterial = class extends ScreenMaterial {
-  inputs() {
-    this.uniforms.addUniform("look", [1, 0, 0.03, 0]);
-    this.addData("gColor", Textures.GCOLOR);
-    this.addData("gNormal", Textures.GNORMAL);
-    this.addData("gMaterial", Textures.GMATERIAL);
-    this.addDepth("gDepth", Textures.GDEPTH);
-    this.addData("linearDepth", Textures.LINEAR_DEPTH);
-    this.addData("gi", Textures.GI);
-    this.blendModes = [{
-      color: { srcFactor: "one", dstFactor: "src-alpha", operation: "add" },
-      alpha: { srcFactor: "zero", dstFactor: "one", operation: "add" }
-    }];
-  }
-  functions() {
-    return readSurface;
-  }
-  fragment() {
-    return (
-      /* wgsl */
-      `
-    let at = vec2i(pixel.xy);
-    if (textureLoad(gNormal, at, 0).w < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0 - uniforms.look.y); }
-    let depth = getViewDistance(textureLoad(gDepth, at, 0));
-    if (depth > 150.0) { return vec4f(0.0, 0.0, 0.0, 1.0 - uniforms.look.y); }
-    let s = readSurface(at, uv);
-    let size = vec2i(textureDimensions(gi));
-    let full = vec2f(textureDimensions(gNormal));
-    let place = uv * vec2f(size) - 0.5;
-    let base = vec2i(floor(place));
-    let part = fract(place);
-    var sum = vec3f(0.0);
-    var weight = 0.0;
-    for (var i = 0; i < 4; i++) {
-        let o = vec2i(i & 1, i >> 1);
-        let p = clamp(base + o, vec2i(0), size - 1);
-        let b = mix(1.0 - part, part, vec2f(o));
-        var w = (b.x * b.y + 0.01) / (abs(textureLoad(linearDepth, p, 0).x - depth) / depth * 50.0 + 0.05);
-        w *= saturate(dot(normalize(textureLoad(gNormal, vec2i((vec2f(p) + 0.5) / vec2f(size) * full), 0).xyz * 2.0 - 1.0), s.N) * 2.0 - 0.8) + 0.02;
-        sum += textureLoad(gi, p, 0).rgb * w;
-        weight += w;
-    }
-    // Dark asphalt too takes some of a coloured light, or the street would stay black under all that neon
-    return vec4f((s.albedo + uniforms.look.z) / PI * (sum / weight) * mix(1.0, s.ao, 0.7) * uniforms.look.x, 1.0 - uniforms.look.y);`
-    );
-  }
-};
-var GIPass = class {
-  enabled = true;
-  material;
-  look;
-  source;
-  passes;
-  glow;
-  gather;
-  constructor(renderer, camera) {
-    const format = "rgba16float", target = (name, scale = SCALE2) => makeTarget(renderer, name, format, scale);
-    const glow = target(Textures.GI_GLOW, SCALE2 / 2), source = target(Textures.GI_SOURCE, SCALE2 / 2), raw = target(Textures.GI_RAW), side = target(Textures.GI_SIDE), done = target(Textures.GI);
-    const blur = (label, from, to, direction) => {
-      const material = new GIBlurMaterial(renderer, label);
-      material.defaultUniformGroup.addTexture("source", from, { sampleType: "unfilterable-float" });
-      material.setUniform("direction", direction);
-      return new ScreenPass(renderer, label, to, material);
-    };
-    this.material = new GIMaterial(renderer, "gi").useCamera(camera);
-    this.look = new GIAddMaterial(renderer, "giAdd").useCamera(camera);
-    this.glow = new ScreenPass(renderer, "giGlow", glow, new SmallMaterial(renderer, "giGlow"));
-    this.source = new GISourceMaterial(renderer, "giSource");
-    this.gather = new ScreenPass(renderer, "giSource", source, this.source);
-    this.passes = [
-      new ScreenPass(renderer, "gi", raw, this.material),
-      blur("giBlurH", raw, side, [1, 0, 1, 0]),
-      blur("giBlurV", side, done, [0, 1, 1, 0]),
-      blur("giWideH", done, side, [2, 0, 2, 0]),
-      blur("giWideV", side, done, [0, 2, 2, 0]),
-      blur("giWidestH", done, side, [4, 0, 3, 0]),
-      blur("giWidestV", side, done, [0, 4, 3, 0]),
-      new ScreenPass(renderer, "giAdd", renderer.getTexture(Textures.LIGHT), this.look, { loadOp: "load" })
-    ];
-  }
-  // Right after the scene, while the picture has only what gives light itself
-  addGlow() {
-    if (this.enabled) this.glow.add();
-  }
-  // After the lamps and before the sun: what the sun throws back is worked out ahead, here it would count twice
-  addSource() {
-    if (this.enabled) this.gather.add();
-  }
-  add() {
-    if (this.enabled) for (const pass of this.passes) pass.add();
-  }
-};
-
 // engine/passes/GradingMaterial.ts
 var BLUR_TAPS = 10;
 var SHAFT_TAPS = 24;
@@ -2830,6 +2485,93 @@ fn speedLines(uv : vec2f, wide : vec2f) -> f32
     );
   }
 };
+
+// engine/passes/shading.ts
+var readSurface = (
+  /* wgsl */
+  `
+struct Surface { P : vec3f, N : vec3f, V : vec3f, albedo : vec3f, F0 : vec3f, F90 : f32, roughness : f32, coat : f32, ao : f32, kind : f32 }
+
+fn readSurface(at : vec2i, uv : vec2f) -> Surface
+{
+    var s : Surface;
+    let color = textureLoad(gColor, at, 0);
+    let normal = textureLoad(gNormal, at, 0);
+    let material = textureLoad(gMaterial, at, 0);
+    s.P = getWorldFromUVDepth(uv, max(textureLoad(gDepth, at, 0), 1e-9));
+    s.N = normalize(normal.xyz * 2.0 - 1.0 + vec3f(0.0, 1e-5, 0.0));
+    s.V = normalize(camera.worldPosition.xyz - s.P);
+    let base = color.rgb;
+    s.albedo = base * (1.0 - material.y);
+    // material.w: how strongly it shines, for what is not metal
+    s.F0 = mix(vec3f(0.04) * material.w, base, material.y);
+    s.F90 = mix(material.w, 1.0, material.y);
+    s.roughness = max(material.x, 0.045);
+    s.coat = material.z;
+    s.ao = color.a;
+    s.kind = normal.w;
+    return s;
+}
+`
+);
+var brdf = (
+  /* wgsl */
+  `
+fn specular(N : vec3f, V : vec3f, L : vec3f, F0 : vec3f, F90 : f32, roughness : f32) -> vec3f
+{
+    let H = normalize(V + L);
+    let a = roughness * roughness;
+    let a2 = a * a;
+    let NoL = saturate(dot(N, L));
+    let NoV = saturate(dot(N, V)) + 1e-4;
+    let NoH = saturate(dot(N, H));
+    let d = NoH * NoH * (a2 - 1.0) + 1.0;
+    let D = a2 / (PI * d * d);
+    let G = 0.5 / max(NoL * sqrt(a2 + (1.0 - a2) * NoV * NoV) + NoV * sqrt(a2 + (1.0 - a2) * NoL * NoL), 1e-5);
+    let F = F0 + (F90 - F0) * pow(1.0 - saturate(dot(V, H)), 5.0);
+    return min(F * D * G, vec3f(200.0));
+}
+
+// Light from one direction, before its colour
+fn lightSurface(s : Surface, L : vec3f) -> vec3f
+{
+    let NoL = saturate(dot(s.N, L));
+    if (NoL <= 0.0) { return vec3f(0.0); }
+    var c = s.albedo / PI + specular(s.N, s.V, L, s.F0, s.F90, s.roughness);
+    if (s.coat > 0.02) {
+        let shine = s.coat * (0.04 + 0.96 * pow(1.0 - saturate(dot(s.N, s.V)), 5.0));
+        c = c * (1.0 - shine) + specular(s.N, s.V, L, vec3f(0.04), 1.0, 0.08) * s.coat;
+    }
+    return c * NoL;
+}
+
+// How much of an even surrounding a surface mirrors
+fn mirrored(F0 : vec3f, F90 : f32, roughness : f32, NoV : f32) -> vec3f
+{
+    let r = roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
+    let a = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    let once = F0 * (a * -1.04 + r.z) + F90 * (a * 1.04 + r.w);
+    // What bounces more than once between the bumps
+    let lost = 1.0 - (r.z + r.w);
+    let average = F0 + (1.0 - F0) * 0.047619;
+    return once * (1.0 + average * lost / (1.0 - average * lost));
+}
+
+// Bright surfaces light their own corners (as three.js does it)
+fn bouncedAO(ao : f32, color : vec3f) -> vec3f
+{
+    let a = color * 2.0404 - 0.3324;
+    let b = color * -4.7951 + 0.6417;
+    let c = color * 2.7552 + 0.6903;
+    return max(((ao * a + b) * ao + c) * ao, vec3f(ao));
+}
+
+fn specularAO(NoV : f32, ao : f32, roughness : f32) -> f32
+{
+    return saturate(pow(NoV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao);
+}
+`
+);
 
 // engine/passes/LampPass.ts
 var ATTRIBUTES = ["lampPlace", "lampColor", "lampWay", "lampCone"];
@@ -3289,6 +3031,8 @@ var SSRPass = class {
 // engine/passes/ShadowPass.ts
 var ShadowPass = class extends RenderPass {
   list = new DrawList();
+  kept = false;
+  // stays as it was drawn before
   view;
   map;
   constructor(renderer, name, view, size = 2048) {
@@ -3304,6 +3048,9 @@ var ShadowPass = class extends RenderPass {
   }
   set size(size) {
     this.map.resize(size, size);
+  }
+  add() {
+    if (!this.kept) super.add();
   }
   draw() {
     SceneRenderer.draw(this, this.list, this.view);
@@ -3335,7 +3082,6 @@ var CityRenderer = class {
   ao;
   lamps;
   light;
-  gi;
   ssr;
   transparent;
   bloom;
@@ -3357,7 +3103,6 @@ var CityRenderer = class {
     this.lamps = new LampPass(renderer, this.camera);
     this.light = new LightMaterial(renderer, "light").useCamera(this.camera);
     const lit = new ScreenPass(renderer, "light", renderer.getTexture(Textures.LIGHT), this.light, { loadOp: "load" });
-    this.gi = new GIPass(renderer, this.camera);
     this.ssr = new SSRPass(renderer, this.camera);
     this.transparent = new TransparentPass(renderer);
     this.bloom = new BloomPass(renderer);
@@ -3367,7 +3112,7 @@ var CityRenderer = class {
     const shown = new ScreenPass(renderer, "edges", canvasTexture, new EdgeMaterial(renderer, "edges"));
     renderer.setCanvasColorAttachment(shown.colorAttachments[0]);
     renderer.timeStamps.init();
-    this.passes = [this.environment, ...this.shadows, this.gBuffer, { add: () => this.gi.addGlow() }, this.ao, this.lamps, { add: () => this.gi.addSource() }, lit, this.gi, this.ssr, this.transparent, this.bloom, graded, shown];
+    this.passes = [this.environment, ...this.shadows, this.gBuffer, this.ao, this.lamps, lit, this.ssr, this.transparent, this.bloom, graded, shown];
   }
   static formats = Formats;
   get gpuTimes() {

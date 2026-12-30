@@ -23,7 +23,7 @@ class TrackMenus {
     this.held = new Set();
     this.frames = this.time = 0;
     this.closePopovers = setUpPopovers();
-    createQualityPanel($('quality-popover'), this.quality, ['bounce']);
+    createQualityPanel($('quality-popover'), this.quality);
     this.wheelPanel = new WheelPanel(this.settings, { learn: (done) => this.wheelControls.learn(done), onBind: () => this.showGuide(), labels: { donuts: 'Back on track' } });
     this.radio = new Radio((state) => {
       $('btn-radio').dataset.state = state;
