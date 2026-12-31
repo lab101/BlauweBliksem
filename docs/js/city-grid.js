@@ -698,6 +698,29 @@ function pierHullGeometry(len, beam, depth, bowFrac = 0.28, sternFrac = 0.06, do
   return geo;
 }
 
+// The decks along the shore on either side of a pier, where its outline is wider there than the pier itself: from u0 to u1
+// along it and s0 to s1 across, measured from its middle as { ux, uz } runs
+function pierAprons(p) {
+  if (!p.ring || p.angle === undefined) return [];
+  const ux = Math.cos(p.angle), uz = Math.sin(p.angle), half = p.width / 2, aprons = [];
+  const local = p.ring.map(({ x, z }) => [(x - p.cx) * ux + (z - p.cz) * uz, (z - p.cz) * ux - (x - p.cx) * uz]);
+  for (const side of [-1, 1]) {
+    let u0 = Infinity, u1 = -Infinity, out = half;
+    local.forEach(([a, b], i) => {
+      const [c, d] = local[(i + 1) % local.length];
+      for (let k = 0; k <= 20; k++) {
+        const u = a + (c - a) * k / 20, s = (b + (d - b) * k / 20) * side;
+        if (s < half + 1.5) continue;
+        u0 = Math.min(u0, u);
+        u1 = Math.max(u1, u);
+        out = Math.max(out, s);
+      }
+    });
+    if (out > half + 4) aprons.push({ ux, uz, u0, u1, s0: side > 0 ? half : -out, s1: side > 0 ? out : -half });
+  }
+  return aprons;
+}
+
 // Waterfront piers: builds every WATERFRONT_PIERS entry: concrete decks on timber piles with fenders, railings and
 // lamps, plus each pier's landmark structures. All static parts go through one batcher (~1 draw call per material).
 function buildWaterfrontPiers(group) {
@@ -1390,7 +1413,21 @@ function buildWaterfrontPiers(group) {
   };
   // [pier kinds]
 
-  for (const p of WATERFRONT_PIERS) (kinds[p.kind] || kinds.generic)(pierFrame(p), p);
+  for (const p of WATERFRONT_PIERS) {
+    (kinds[p.kind] || kinds.generic)(pierFrame(p), p);
+    for (const a of pierAprons(p)) {
+      const F = frame(p.cx, p.cz, Math.atan2(-a.uz, a.ux)), river = pierFrame(p).theta === F.theta ? 1 : -1;
+      deck(F, a.u0, a.u1, a.s0, a.s1, { rail: false, endFender: false, surface: 7 });
+      // Rails along the water: the river side and the far end
+      const at = river > 0 ? a.u1 - 0.12 : a.u0 + 0.12, side = a.s0 > 0 ? a.s1 - 0.12 : a.s0 + 0.12;
+      for (const [y0, y1, t] of [[1.04, 1.1, 0.05], [0.52, 0.56, 0.02]]) {
+        F.box(PA, at - t, at + t, DY + y0, DY + y1, a.s0, a.s1, 9);
+        F.box(PA, a.u0, a.u1, DY + y0, DY + y1, side - t, side + t, 9);
+      }
+      for (let s = a.s0; s <= a.s1; s += 3) F.box(PA, at - 0.04, at + 0.04, DY, DY + 1.06, s - 0.04, s + 0.04, 9, true);
+      for (let u = a.u0; u <= a.u1; u += 3) F.box(PA, u - 0.04, u + 0.04, DY, DY + 1.06, side - 0.04, side + 0.04, 9, true);
+    }
+  }
 
   // Park trees: trunks and lumpy low-poly crowns (one of three summer greens) join the paint batch: no extra draw calls
   if (trees.length) {
@@ -2534,7 +2571,22 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   }
   const z79 = streetZ(79);
   const gaps = [{ west: true, z0: z79 - 60, z1: z79 + 40, dMax: 4.5 }]; // the 79th St Boat Basin's gangways
-  for (const p of WATERFRONT_PIERS) gaps.push({ west: p.side === 'west', z0: p.z - p.width / 2 - 2.5, z1: p.z + p.width / 2 + 2.5, dMax: 4.5 });
+  for (const p of WATERFRONT_PIERS) {
+    // Where the deck meets the shore: a slanted pier lands well away from the z of its middle
+    const west = p.side === 'west';
+    const lean = p.angle === undefined ? 0 : Math.tan(p.angle); // dz per dx along the pier
+    let z = p.z;
+    for (let i = 0; i < 4; i++) z = p.cz + (shoreX(z, west) - p.cx) * lean;
+    const half = p.width / 2 * Math.hypot(1, lean);
+    // Pier 34 lands with two walkways, water between them
+    const landings = p.kind === 'vent' ? [[-half, -half + 7], [half - 7, half]] : [[-half, half]];
+    for (const [a, b] of landings) gaps.push({ west, z0: z + a - 2.5, z1: z + b + 2.5, dMax: 4.5 });
+    // A deck along the shore opens the railing, the lawns go on behind it
+    if (pierAprons(p).length) {
+      const along = p.ring.filter((c) => Math.abs(c.x - shoreX(c.z, west)) < 20).map((c) => c.z);
+      gaps.push({ west, z0: Math.min(...along), z1: Math.max(...along), dMax: 0 });
+    }
+  }
   const X = (r, d) => r.s + r.sgn * d;
   const H = (r, o) => r.d0 + o * r.k; // offset `o` across the highway section (squeezed where the strip is short)
   const inBox = (o, x, z) => {

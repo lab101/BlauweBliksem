@@ -127,6 +127,23 @@ function orientedBox(ring) {
   if (wid > len) { [len, wid] = [wid, len]; ang += Math.PI / 2; }
   return { cx: ca * ux - cb * uz, cz: ca * uz + cb * ux, len, wid, ang };
 }
+// A deck along the shore can hang on to a pier's outline (Pier 26): the pier is then as wide as its half in the river
+function pierBox(ring) {
+  const box = orientedBox(ring), ux = Math.cos(box.ang), uz = Math.sin(box.ang);
+  const local = ring.map(([x, z]) => [(x - box.cx) * ux + (z - box.cz) * uz, (z - box.cz) * ux - (x - box.cx) * uz]);
+  const end = (s) => distToRing(box.cx + ux * s * box.len / 2, box.cz + uz * s * box.len / 2, mnRing), out = end(1) > end(-1) ? 1 : -1;
+  let lo = Infinity, hi = -Infinity;
+  local.forEach(([a, b], i) => {
+    const [c, d] = local[(i + 1) % local.length];
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20, across = b + t * (d - b);
+      if ((a + t * (c - a)) * out > 0) { lo = Math.min(lo, across); hi = Math.max(hi, across); }
+    }
+  });
+  if (hi - lo > 0.75 * box.wid) return box;
+  const mid = (lo + hi) / 2;
+  return { ...box, cx: box.cx - uz * mid, cz: box.cz + ux * mid, wid: hi - lo };
+}
 const mnRing = geo.manhattan;
 function distToRing(x, z, ring) {
   let d = Infinity;
@@ -143,7 +160,7 @@ const piers = [];
 for (const p of geo.pierPolys) {
   const area = Math.abs(ringArea(p.ring));
   if (area < 150) continue;
-  const ob = orientedBox(p.ring);
+  const ob = geo.missedPiers.includes(p) ? pierBox(p.ring) : orientedBox(p.ring);
   if (ob.cz < CUT_Z - 3000 || ob.cz > 7000) continue;
   // the pier's root (the end nearest the bulkhead) must be close to Manhattan's shore
   const ex = Math.cos(ob.ang) * ob.len / 2, ez = Math.sin(ob.ang) * ob.len / 2;

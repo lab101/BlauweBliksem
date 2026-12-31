@@ -10,6 +10,9 @@ const TONES = {
   doorOpen: [['triangle', 210, 120, 0, 0.12, 0.35], ['square', 900, 500, 0, 0.03, 0.05]],
   doorShut: [['triangle', 130, 52, 0, 0.16, 0.6], ['square', 300, 90, 0, 0.05, 0.12]],
   aboard: [587, 880].map((f, i) => ['triangle', f, f, 0.15 + i * 0.1, 0.24, 0.24]),
+  // Children who call for ice cream
+  kids: [[660, 780, 0, 0.15], [800, 760, 0.19, 0.12], [770, 610, 0.34, 0.36]].flatMap(([from, to, at, long]) => [['triangle', from, to, at, long, 0.16], ['sine', from * 2, to * 2, at, long, 0.07], ['triangle', from * 1.19, to * 1.21, at + 0.03, long, 0.08]]),
+  scoop: [['sine', 520, 980, 0, 0.13, 0.26], ['triangle', 1560, 2100, 0.07, 0.16, 0.08]],
   box: [['sine', 240, 420, 0, 0.12, 0.35], ['triangle', 140, 80, 0.02, 0.1, 0.3]],
   slip: [['sawtooth', 900, 520, 0, 0.5, 0.07], ['sawtooth', 1130, 610, 0.03, 0.55, 0.05], ['sine', 500, 160, 0, 0.5, 0.18]],
   wanted: [[740, 0], [988, 0.13], [740, 0.26]].map(([f, at]) => ['square', f, f, at, 0.14, 0.09]),

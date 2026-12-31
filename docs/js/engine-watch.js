@@ -6,55 +6,71 @@ const copyOf = (value) => {
   return value.isColor ? [value.r, value.g, value.b] : [value.x, value.y, value.z, value.w];
 };
 
-// Whether `value` is no longer what `seen` holds; updates it
+const PLAIN = 0, COLOR = 1, VECTOR = 2, MATRIX = 3;
+const kindOf = (value) => (value === null || typeof value !== 'object' ? PLAIN : value.elements ? MATRIX : value.isColor ? COLOR : VECTOR);
+
+// Whether `value` is no longer what `watch` has seen; updates it
 function changed(value, watch) {
-  const { seen } = watch;
-  if (value === null || typeof value !== 'object') {
-    if (value === seen) return false;
-    watch.seen = value;
+  // Which kind it is only has to be asked again for another object
+  if (value !== watch.value) {
+    const kind = kindOf(value), same = kind === watch.kind && kind !== PLAIN;
+    watch.value = value;
+    watch.kind = kind;
+    if (!same) {
+      const before = watch.seen;
+      watch.seen = copyOf(value);
+      return kind !== PLAIN || before !== value;
+    }
+  }
+  const { kind, seen } = watch;
+  if (kind === PLAIN) return false;
+  if (kind === COLOR) {
+    if (seen[0] === value.r && seen[1] === value.g && seen[2] === value.b) return false;
+    seen[0] = value.r;
+    seen[1] = value.g;
+    seen[2] = value.b;
     return true;
   }
-  if (seen === null || typeof seen !== 'object') {
+  if (kind === VECTOR) {
+    if (seen[0] === value.x && seen[1] === value.y && seen[2] === value.z && seen[3] === value.w) return false;
+    seen[0] = value.x;
+    seen[1] = value.y;
+    seen[2] = value.z;
+    seen[3] = value.w;
+    return true;
+  }
+  const e = value.elements;
+  for (let i = 0; i < e.length; i++) if (seen[i] !== Math.fround(e[i])) {
     watch.seen = copyOf(value);
     return true;
   }
-  if (value.elements) {
-    const e = value.elements;
-    for (let i = 0; i < e.length; i++) if (seen[i] !== Math.fround(e[i])) {
-      watch.seen = copyOf(value);
-      return true;
-    }
-    return false;
-  }
-  const a = value.isColor ? value.r : value.x, b = value.isColor ? value.g : value.y, c = value.isColor ? value.b : value.z, d = value.isColor ? undefined : value.w;
-  if (seen[0] === a && seen[1] === b && seen[2] === c && seen[3] === d) return false;
-  seen[0] = a;
-  seen[1] = b;
-  seen[2] = c;
-  seen[3] = d;
-  return true;
+  return false;
 }
+
+const first = (value) => ({ value, kind: kindOf(value), seen: copyOf(value) });
 
 class Watch {
   constructor() {
     this.uniforms = new Map(); // node -> { node, seen, parts }
     this.references = new Map(); // material -> property -> { material, property, seen, parts }
     this.textures = new Map(); // binding's texture node -> { node, texture, version, parts }
+    this.lists = null; // all of them in a row, which is quicker to go through
   }
 
   add(part, { uniforms, references, textures }) {
     const { material } = part.made;
     const join = (map, key, make) => {
       let watch = map.get(key);
-      if (!watch) map.set(key, watch = { ...make(), parts: new Set(), leave: () => map.delete(key) });
+      if (!watch) map.set(key, watch = { ...make(), parts: new Set(), leave: () => { map.delete(key); this.lists = null; } });
+      if (watch.parts.size === 0) this.lists = null;
       watch.parts.add(part);
       part.watches.push(watch);
     };
-    for (const node of uniforms) join(this.uniforms, node, () => ({ node, seen: copyOf(node.value) }));
+    for (const node of uniforms) join(this.uniforms, node, () => ({ node, ...first(node.value) }));
     for (const node of references) {
       if (!this.references.has(material)) this.references.set(material, new Map());
       const from = node.material ?? material;
-      join(this.references.get(material), node.property, () => ({ node, from, seen: copyOf(node.getValueFromReference(from)) }));
+      join(this.references.get(material), node.property, () => ({ node, from, name: node.properties.length === 1 ? node.properties[0] : null, ...first(node.getValueFromReference(from)) }));
     }
     for (const binding of textures) {
       const node = binding.textureNode;
@@ -72,11 +88,15 @@ class Watch {
 
   // Marks every part with a value that changed since the last time
   check() {
-    for (const watch of this.uniforms.values()) if (changed(watch.node.value, watch)) this.mark(watch);
-    for (const properties of this.references.values()) {
-      for (const watch of properties.values()) if (changed(watch.node.getValueFromReference(watch.from), watch)) this.mark(watch);
+    const { uniforms, references, textures } = this.lists ??= {
+      uniforms: [...this.uniforms.values()], references: [...this.references.values()].flatMap((properties) => [...properties.values()]), textures: [...this.textures.values()]
+    };
+    for (let i = 0; i < uniforms.length; i++) if (changed(uniforms[i].node.value, uniforms[i])) this.mark(uniforms[i]);
+    for (let i = 0; i < references.length; i++) {
+      const watch = references[i], { name, from } = watch;
+      if (changed(name === null ? watch.node.getValueFromReference(from) : from[name], watch)) this.mark(watch);
     }
-    for (const watch of this.textures.values()) {
+    for (const watch of textures) {
       const texture = watch.node ? watch.node.value : watch.texture;
       if (texture === watch.texture && texture.version === watch.version) continue;
       watch.texture = texture;

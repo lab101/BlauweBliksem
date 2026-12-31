@@ -691,8 +691,8 @@ class NYCMapSystem {
     if (id !== null && this.fullCanvas && this.fullCanvas.hasPointerCapture(id)) this.fullCanvas.releasePointerCapture(id);
   }
 
-  // Where the route leads: the taxi's or pizza scooter's next stop, otherwise the waypoint
-  get destination() { return this.jobMarkers?.goal() ?? this.waypoint; }
+  // Where the route leads: the taxi's or pizza scooter's next stop, otherwise the waypoint. None for who roams
+  get destination() { return this.jobMarkers?.roams() ? null : this.jobMarkers?.goal() ?? this.waypoint; }
 
   routeTo(goal, x, z) { return this.routes?.find(x, z, goal) ?? []; }
 

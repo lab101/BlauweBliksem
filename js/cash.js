@@ -1,6 +1,6 @@
 const KEY = 'blauwe-bliksem-cash';
 
-// Money from taxi rides, bus passengers and pizza deliveries, for the garage. It stays after game over and between games.
+// Money from taxi rides, bus passengers, pizza deliveries and ice creams, for the garage. It stays after game over and between games.
 class Cash {
   constructor(storage) {
     this.storage = storage;
@@ -18,6 +18,7 @@ class Cash {
 const taxiFare = (metres) => Math.round(5 + metres / 25);
 const busFare = (metres) => Math.round(3 + metres / 90); // a passenger
 const pizzaPay = (metres) => Math.round(8 + metres / 40);
+const iceCreamPay = (count) => 6 * count;
 
 // Counts up to the new amount
 function showCash(cash, element) {
@@ -35,4 +36,4 @@ function showCash(cash, element) {
   };
 }
 
-export { Cash, showCash, taxiFare, busFare, pizzaPay };
+export { Cash, showCash, taxiFare, busFare, pizzaPay, iceCreamPay };

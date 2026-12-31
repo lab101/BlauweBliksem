@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { filteredPulse, tableNoise } from './tsl-materials.js';
 import { weathered } from './weathering.js';
+import { stir } from './scene-rows.js';
 
 const MAX_ESCAPES = 2400;
 const MAX_LANDINGS = 7; // (buildings.js addSurveyedFireEscapes)
@@ -318,6 +319,7 @@ export function createFireEscapes(group) {
     end() {
       for (let i = 0; i < buckets.length; i++) {
         const b = buckets[i];
+        stir(b.mesh);
         if (b.count === 0) {
           if (i === 0) {
             // Keep one underground stand-in on the primary mesh so precompileShaders() and the warm-up frame

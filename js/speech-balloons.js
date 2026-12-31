@@ -1,19 +1,52 @@
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uv, vec2 } from 'three/tsl';
+import { iceCreamPicture } from './ice-cream-picture.js';
+import { FLAVOURS } from './ice-cream-flavours.js';
 
-const CAPACITY = 12, WIDTH = 256, HEIGHT = 176;
-const KINDS = [{ text: 'TAXI!', fill: '#ffc81f', ink: '#14161c' }, { text: 'PIZZA!', fill: '#ffffff', ink: '#d8262c' }];
+const CAPACITY = 12, WIDTH = 256, HEIGHT = 176, SHARP = 2;
+const KINDS = [{ text: 'TAXI!', fill: '#ffc81f', ink: '#14161c' }, { text: 'PIZZA!', fill: '#ffffff', ink: '#d8262c' }, ...FLAVOURS.map((flavour) => ({ flavour, fill: '#ffffff', ink: '#e0357c' }))];
+const ICE_CREAM = 2; // the first of the flavours
 const NEAR = 15; // m; further away they grow to stay readable
 const LARGEST = 4.5;
 
+// A round balloon with the ice cream in it, and lines of shouting on both sides
+function iceCreamBalloon(ctx, { flavour, fill, ink }) {
+  ctx.beginPath();
+  ctx.ellipse(126, 70, 66, 60, 0, Math.PI * 0.66, Math.PI * 2.42);
+  ctx.lineTo(112, 168);
+  ctx.closePath();
+  ctx.lineWidth = 13;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.strokeStyle = ink;
+  ctx.stroke();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  for (const side of [-1, 1]) for (const a of [-0.5, 0, 0.5]) {
+    const x = side * Math.cos(a), y = Math.sin(a);
+    ctx.moveTo(126 + x * 86, 66 + y * 80);
+    ctx.lineTo(126 + x * (a ? 106 : 114), 66 + y * 104);
+  }
+  ctx.stroke();
+  iceCreamPicture(ctx, 124, 67, 50, flavour, 0.14);
+}
+
 function balloonTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT * KINDS.length;
+  canvas.width = WIDTH * SHARP;
+  canvas.height = HEIGHT * KINDS.length * SHARP;
   const ctx = canvas.getContext('2d');
-  KINDS.forEach(({ text, fill, ink }, i) => {
+  ctx.scale(SHARP, SHARP);
+  KINDS.forEach((kind, i) => {
+    const { text, fill, ink } = kind;
     ctx.save();
     ctx.translate(0, i * HEIGHT);
+    if (kind.flavour) {
+      iceCreamBalloon(ctx, kind);
+      ctx.restore();
+      return;
+    }
     ctx.beginPath();
     ctx.roundRect(12, 10, 232, 112, 46);
     ctx.moveTo(86, 114);
@@ -81,4 +114,4 @@ function createSpeechBalloons(scene) {
   };
 }
 
-export { createSpeechBalloons };
+export { createSpeechBalloons, ICE_CREAM };

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { createTreeMaterial } from './tsl-materials.js';
 import { polygonBoxOverlaps } from './building-collision.js';
 import { mulberry32, hashPos } from './random.js';
+import { stir } from './scene-rows.js';
 
 // Seeded street and park trees with three geometry levels, regrouped by spatial cell as the camera moves.
 // Bark tubes and leaf cards share a material; atlas mipmaps preserve leaf coverage at a distance.
@@ -1082,6 +1083,7 @@ function createTreeField(_scene, sites, colliders = []) {
           }
           mesh.computeBoundingSphere();
           mesh.boundingSphere.radius += meshes[mi].type.windPadding;
+          stir(mesh);
         }
       }
       // Hidden cells avoid traversing all their dormant species/variant/LOD meshes in every render pass.

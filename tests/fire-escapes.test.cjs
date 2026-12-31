@@ -430,6 +430,7 @@ const {
     'three/webgpu': threeStub,
     'three/addons/utils/BufferGeometryUtils.js': { mergeGeometries },
     'three/tsl': tslStub,
+    './scene-rows.js': { stir() {} },
     './tsl-materials.js': { filteredPulse: filteredPulseStub },
     './weathering.js': { weathered: (base) => base }
   },

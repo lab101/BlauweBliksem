@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { shadowMaterial, windowCover } from './engine-materials.js';
 import { looseOf } from './draw-cells.js';
+import { SceneRows, VIEW, outside } from './scene-rows.js';
 import { Watch } from './engine-watch.js';
 
 const VERTEX = 1, INDEX = 2, STORAGE = 3;
@@ -49,8 +50,9 @@ class Part {
     return !this.dead && object.geometry === this.geometry && object.instanceMatrix === this.instanceMatrix && object.instanceColor === this.instanceColor;
   }
 
-  // Up to date and with its pipeline there; false when there is nothing to draw
-  prepare(stamp) {
+  // Up to date and with its pipeline there; false when there is nothing to draw. later: gets what goes to the GPU after
+  // this, or null to do that at once
+  prepare(stamp, later = null) {
     const { made, draw, scene: { compiler } } = this;
     if (!draw.pipeline) {
       const data = compiler.backend.get(made.pipeline);
@@ -69,11 +71,41 @@ class Part {
     }
     if (this.stale || this.always || this.stamp !== stamp) {
       this.stamp = stamp;
-      compiler.updateObject(this.kind, made);
-      if (this.stale) draw.groups = compiler.bindGroups(this.kind, made);
-      this.stale = false;
+      if (later) later.add(this);
+      else compiler.inside(this.kind, compiler.passes[this.kind].views[0], () => this.send());
     }
     return true;
+  }
+
+  // Its own values to the GPU
+  send() {
+    const { made, scene: { compiler } } = this;
+    compiler.updateObject(made);
+    if (this.stale) this.draw.groups = compiler.bindGroups(this.kind, made);
+    this.stale = false;
+  }
+}
+
+// What has to be sent, together for each kind of pass
+class Later {
+  constructor(compiler) {
+    this.compiler = compiler;
+    this.kinds = new Map();
+  }
+
+  add(part) {
+    let list = this.kinds.get(part.kind);
+    if (!list) this.kinds.set(part.kind, list = []);
+    list.push(part);
+  }
+
+  flush() {
+    const { compiler, kinds } = this;
+    for (const [kind, list] of kinds) {
+      if (!list.length) continue;
+      compiler.inside(kind, compiler.passes[kind].views[0], () => { for (const part of list) part.send(); });
+      list.length = 0;
+    }
   }
 }
 
@@ -98,6 +130,7 @@ class Entry {
     this.geometry = null;
     this.matrix = new Float64Array(16).fill(NaN);
     this.stamp = 0;
+    this.changed = 0; // the frame in which it last moved or got another size
     this.x = this.y = this.z = this.r = 0;
     this.measured = -1;
     this.sx = this.sy = this.sz = this.sr = 0;
@@ -108,18 +141,19 @@ class Entry {
   }
 
   // A new stamp each time the object moved, turned or changed size
-  follow() {
+  follow(frame = 0) {
     const { matrix } = this, e = this.object.matrixWorld.elements;
     for (let i = 0; i < 16; i++) {
       if (matrix[i] === e[i]) continue;
       matrix.set(e);
       this.stamp++;
+      this.changed = frame;
       return;
     }
   }
 
   // The ball around it in the world
-  measure() {
+  measure(frame) {
     const { object } = this, { geometry } = object;
     let sphere = object.boundingSphere;
     if (object.isSprite) {
@@ -140,6 +174,7 @@ class Entry {
     const { center, radius } = sphere;
     if (this.measured === this.stamp && this.sr === radius && this.sx === center.x && this.sy === center.y && this.sz === center.z) return;
     this.measured = this.stamp;
+    this.changed = frame;
     this.sr = radius;
     this.sx = center.x;
     this.sy = center.y;
@@ -185,10 +220,7 @@ const planesOf = (camera) => {
   return flat;
 };
 
-function inside(planes, { x, y, z, r }) {
-  for (let i = 0; i < 24; i += 4) if (planes[i] * x + planes[i + 1] * y + planes[i + 2] * z + planes[i + 3] < -r) return false;
-  return true;
-}
+const inside = (planes, { x, y, z, r }) => !outside(planes, x, y, z, r);
 
 // The parts of a mesh in cells that are in view (draw-cells.js), kept in arrays that are used again each frame
 function stretchesOf(cells) {
@@ -219,11 +251,13 @@ class Buckets {
 
 const entries = new WeakMap();
 
-// Walks through the scene of three.js every frame and fills the engine's draw lists
+// Goes through the scene of three.js every frame and fills the engine's draw lists
 class SceneFeed {
   constructor(compiler, engine) {
     Object.assign(this, { compiler, engine });
     this.watch = new Watch();
+    this.rows = new SceneRows();
+    this.later = new Later(compiler);
     // Shop windows first, then what stands behind them, and their glass closed again before the rest
     this.shops = { window: new Buckets(), room: new Buckets(), cover: new Buckets() };
     this.solid = new Buckets();
@@ -231,7 +265,7 @@ class SceneFeed {
     this.seeThrough = [];
     this.flat = [];
     this.sunMap = false; // whether the shadows from the file are there
-    this.visit = this.visit.bind(this);
+    this.object = this.object.bind(this);
   }
 
   entry(object) {
@@ -265,7 +299,8 @@ class SceneFeed {
     this.shadowMask = shadowCameras[0]?.layers.mask ?? 0;
     this.seeThrough.length = this.flat.length = 0;
     this.engine.gBuffer.sky.clear();
-    this.visit(scene);
+    this.rows.each(scene, [this.planes, ...this.shadowPlanes.map((planes, i) => (this.engine.shadows[i].kept ? null : planes))], this.object);
+    this.later.flush();
 
     const { gBuffer, transparent, shadows } = this.engine;
     gBuffer.solid.clear();
@@ -283,29 +318,26 @@ class SceneFeed {
     order(this.seeThrough, transparent.list);
   }
 
-  visit(object) {
-    if (!object.visible) return;
-    if (object.isMesh || object.isSprite || object.isLine || object.isPoints) this.object(object);
-    const { children } = object;
-    for (let i = 0; i < children.length; i++) this.visit(children[i]);
-  }
-
-  object(object) {
-    const { mask } = object.layers, inView = (mask & this.camera.layers.mask) !== 0, casts = object.castShadow && (mask & this.shadowMask) !== 0;
-    if (!inView && !casts) return;
-    const entry = this.entry(object), whole = !object.frustumCulled;
-    entry.follow();
-    if (!whole) entry.measure();
+  object(object, row) {
+    const { rows, sunMap } = this, { frame } = rows, { mask } = object.layers, inView = (mask & this.camera.layers.mask) !== 0, casts = object.castShadow && (mask & this.shadowMask) !== 0;
+    const entry = this.entry(object);
+    if (!inView && !casts) return rows.settle(row, entry, entry.changed, 0);
+    const whole = !object.frustumCulled, mapped = sunMap && object.userData.inSunMap === true;
+    entry.follow(frame);
+    if (whole) rows.wake(row);
+    else {
+      entry.measure(frame);
+      rows.settle(row, entry, entry.changed, (inView ? VIEW : 0) | (casts ? VIEW << 1 : 0) | (casts && !mapped ? VIEW << 2 : 0));
+    }
     const { cells, stretches } = entry;
     const seen = inView && (whole || inside(this.planes, entry)) && (!cells || cells.cut(this.planes, this.eye, stretches[0]));
     let shaded = 0;
     if (casts) for (let i = 0; i < this.shadowPlanes.length; i++) {
       if (this.engine.shadows[i].kept) continue;
-      if (cells && i && this.sunMap && object.userData.inSunMap) continue;
+      // Its shadow further away comes from the file
+      if (i && mapped) continue;
       if ((whole || inside(this.shadowPlanes[i], entry)) && (!cells || cells.cut(this.shadowPlanes[i], null, stretches[i + 1]))) shaded |= 1 << i;
     }
-    // Its shadow further away comes from the file
-    if (this.sunMap && object.userData.inSunMap) shaded &= 1;
     if (!seen && !shaded) return;
     if (seen && object.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) object.onBeforeRender();
     for (const item of entry.materials(this)) {
@@ -314,7 +346,7 @@ class SceneFeed {
       if (shaded) {
         const part = this.part(item, true);
         if (cells) part.draw.stretches = entry.shaded;
-        if (part.prepare(entry.stamp)) for (let i = 0; i < 2; i++) if (shaded & (1 << i)) this.casters[i].add(part);
+        if (part.prepare(entry.stamp, this.later)) for (let i = 0; i < 2; i++) if (shaded & (1 << i)) this.casters[i].add(part);
       }
     }
   }
@@ -325,12 +357,12 @@ class SceneFeed {
       item.cover = new Part(this, 'solid', item.object, windowCover, item.group);
     }
     if (entry.cells) item.cover.draw.stretches = entry.stretches;
-    if (item.cover.prepare(entry.stamp)) this.shops.cover.add(item.cover);
+    if (item.cover.prepare(entry.stamp, this.later)) this.shops.cover.add(item.cover);
   }
 
   show(object, entry, item) {
     const part = this.part(item, false), { kind } = item;
-    if (!part.prepare(entry.stamp)) return;
+    if (!part.prepare(entry.stamp, this.later)) return;
     if (entry.cells) part.draw.stretches = entry.stretches;
     if (kind === 'solid') {
       const { shop } = item.material.userData;

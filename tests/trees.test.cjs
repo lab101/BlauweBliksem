@@ -354,6 +354,7 @@ const threeStub = {
 const { createTreeField } = loadModule(treesSource, {
   imports: {
     'three/webgpu': threeStub,
+    './scene-rows.js': { stir() {} },
     './tsl-materials.js': { createTreeMaterial: () => ({ name: 'TreeMat' }) },
     './building-collision.js': buildingCollision,
     './random.js': random

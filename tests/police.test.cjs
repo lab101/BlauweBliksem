@@ -36,10 +36,30 @@ test('stars stay while the police see the player and go one by one when they do 
   const { stars } = wanted;
   run(wanted, 30, true);
   assert.equal(wanted.stars, stars);
-  run(wanted, 12, false);
+  run(wanted, 5, false);
   assert.equal(wanted.stars, stars - 1);
-  run(wanted, 40, false);
+  run(wanted, 8, false);
   assert.equal(wanted.stars, 0);
+});
+
+test('a glimpse or a broken lamp post does not start the hiding over, a crime in sight does', () => {
+  const after = (happens) => {
+    const wanted = new WantedLevel();
+    for (let i = 0; i < 40; i++) {
+      wanted.commit('police');
+      run(wanted, 2, true);
+    }
+    run(wanted, 3, false);
+    happens(wanted);
+    run(wanted, 2.5, false);
+    return wanted.stars;
+  };
+  assert.equal(after((wanted) => run(wanted, 0.5, true)), 4);
+  assert.equal(after((wanted) => wanted.commit('object')), 4);
+  assert.equal(after((wanted) => {
+    run(wanted, 0.1, true);
+    wanted.commit('object');
+  }), 5);
 });
 
 test('the chase follows the roads, also against one-way traffic, and gives up where none lead', () => {

@@ -6,7 +6,9 @@ import { createBusJob } from './bus-job.js';
 import { createPizzaRound } from './pizza-round.js';
 import { createPizzaStores } from './pizza-stores.js';
 import { createPizzaBoxes } from './pizza-boxes.js';
-import { createSpeechBalloons } from './speech-balloons.js';
+import { createIceCreamRound } from './ice-cream-round.js';
+import { createIceCreamCones } from './ice-cream-cones.js';
+import { createSpeechBalloons, ICE_CREAM } from './speech-balloons.js';
 import { createStopCircles } from './stop-circles.js';
 import { JobMarkers } from './map-jobs.js';
 import { PIZZA_SITES } from './pizza-sites.js';
@@ -17,13 +19,13 @@ const GREEN = 0x2dff7a, RED = 0xff4a3d, BLUE = 0x38aaff;
 const BALLOON = { taxi: 0, pizza: 1 };
 const NOTES = [0x3ddc84, 0xc6ffdf, 0xffd84a];
 
-// The work in the city: taxi rides, the bus and pizza deliveries, for cash. Each goes with its own vehicle.
+// The work in the city: taxi rides, the bus, pizza deliveries and ice cream, for cash. Each goes with its own vehicle.
 function createCityJobs({ scene, controllers, trafficSystem, world, particles, sounds, flash, earn, garages, pizzas, fare, busStops, places = [] }) {
   const { car } = controllers.entities;
   const model = (kind) => car.cars.find((c) => c.kind === kind);
   const stops = new KerbStops(trafficSystem.network.edges, world);
   const people = trafficSystem.guests, groundAt = world.ground;
-  const balloons = createSpeechBalloons(scene), circles = createStopCircles(scene), boxes = createPizzaBoxes(scene);
+  const balloons = createSpeechBalloons(scene), circles = createStopCircles(scene), boxes = createPizzaBoxes(scene), cones = createIceCreamCones(scene);
   const stores = createPizzaStores({
     scene, groundAt, sites: PIZZA_SITES,
     addCollider: (collider) => controllers.addCollider(collider)
@@ -57,12 +59,24 @@ function createCityJobs({ scene, controllers, trafficSystem, world, particles, s
     onWrongWay: () => flash('Turn Around', 'bus')
   });
 
+  const iceCream = createIceCreamRound({
+    van: car, stops, people, player: trafficSystem.player, groundAt, onPay, hand: cones.hand,
+    onServe: () => sounds('scoop'),
+    onShout: (near) => sounds('kids', 0.25 + near * 0.75)
+  });
+
   const far = ({ x, z }) => Math.hypot(x - car.position.x, z - car.position.z);
 
   function show(kind, customers, elapsed, camera) {
     for (const c of customers) {
       if (!c.hails || far(c) > HEARD) continue;
       balloons.show(kind, c.x, groundAt(c.x, c.z) + 2.05 * c.rig.s + 0.1, c.z, elapsed + c.phase % 1.6, camera, Math.min(1, c.arms[1] * 1.3));
+    }
+  }
+
+  function showKids(elapsed, camera) {
+    for (const kid of iceCream.shouting) {
+      if (far(kid) < HEARD) balloons.show(ICE_CREAM + kid.flavour, kid.x, groundAt(kid.x, kid.z) + 2.1 * kid.rig.s + 0.1, kid.z, elapsed + kid.phase % 1.6, camera, kid.grown);
     }
   }
 
@@ -77,7 +91,8 @@ function createCityJobs({ scene, controllers, trafficSystem, world, particles, s
     taxi.update(dt, works === 'taxi', driving);
     pizza.update(dt, works === 'scooter', driving);
     bus.update(dt, works === 'bus', driving);
-    controllers.held = driving && (works === 'taxi' ? taxi.holds : works === 'bus' ? bus.holds : works === 'scooter' && pizza.holds);
+    iceCream.update(dt, works === 'icecream', driving);
+    controllers.held = driving && Boolean({ taxi, bus, scooter: pizza, icecream: iceCream }[works]?.holds);
     if (works === 'taxi') {
       show(BALLOON.taxi, taxi.hailing, elapsed, camera);
       if (taxi.target) mark(taxi.target.lane, GREEN);
@@ -86,10 +101,12 @@ function createCityJobs({ scene, controllers, trafficSystem, world, particles, s
       for (const c of pizza.customers) mark(c.stop.lane, GREEN);
       if (pizza.store) mark(pizza.store.lane, RED);
     }
+    if (works === 'icecream') showKids(elapsed, camera);
     if (works === 'bus' && bus.target) mark(bus.target.lane, GREEN);
     if (driving) for (const garage of garages) mark(garage.lane, BLUE);
     stores.update(elapsed, controllers.getActiveEntity().position);
     boxes.update(dt, pizza.held);
+    cones.update(dt, iceCream.held);
     balloons.flush();
     circles.flush();
   }
@@ -103,6 +120,7 @@ function createCityJobs({ scene, controllers, trafficSystem, world, particles, s
       for (const c of hailing) list.push({ icon: 'customer', x: c.x, z: c.z, name: c === nearest ? 'Taxi customer' : '', goal: c === nearest });
       if (target) list.push({ icon: 'target', x: target.lane.x, z: target.lane.z, name: 'Drop-off', goal: true });
     }
+    if (works === 'icecream') for (const { stop } of iceCream.waiting) list.push({ icon: 'kid', x: stop.x, z: stop.z, name: '' });
     for (const s of stores.stores) list.push({ icon: 'store', x: s.lane.x, z: s.lane.z, name: 'Pizza store', goal: works === 'scooter' && s === pizza.store });
     for (const g of garages) list.push({ icon: 'garage', x: g.lane.x, z: g.lane.z, name: 'Garage' });
     list.push(...places);
@@ -112,13 +130,15 @@ function createCityJobs({ scene, controllers, trafficSystem, world, particles, s
   }
 
   return {
-    update, taxi, pizza, bus, stores, stops,
-    markers: new JobMarkers(markers, () => controllers.getActiveEntity().position),
+    update, taxi, pizza, bus, iceCream, stores, stops,
+    markers: new JobMarkers(markers, () => controllers.getActiveEntity().position, () => car.kind === 'icecream' && controllers.activeMode === 'car'),
     reset() {
       taxi.reset();
       pizza.reset();
       bus.reset();
       boxes.clear();
+      iceCream.reset();
+      cones.clear();
       controllers.held = false;
     }
   };

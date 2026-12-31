@@ -27,13 +27,18 @@ class KerbStops {
     this.contact = {};
   }
 
+  // Nothing stands within r m of a place at height y
+  clear({ x, z }, y, r) {
+    const { colliders, contact } = this.world;
+    return !colliders(x, z, r + 1).some((c) => contact(c, x, y + 1, z, r, this.contact));
+  }
+
   // On a pavement a step above the road, with nothing in the way
   isFree(stop) {
     if (!this.checked.has(stop)) {
-      const { ground, colliders, contact } = this.world;
+      const { ground } = this.world;
       const road = ground(stop.lane.x, stop.lane.z), walk = ground(stop.x, stop.z);
-      const clear = ({ x, z }, y, r) => !colliders(x, z, r + 1).some((c) => contact(c, x, y + 1, z, r, this.contact));
-      this.checked.set(stop, walk - road > 0.08 && walk - road < 0.5 && clear(stop, walk, 0.5) && clear(stop.lane, road, 1.1));
+      this.checked.set(stop, walk - road > 0.08 && walk - road < 0.5 && this.clear(stop, walk, 0.5) && this.clear(stop.lane, road, 1.1));
     }
     return this.checked.get(stop);
   }

@@ -7,28 +7,41 @@ const element = (tag, className, ...children) => {
   return made;
 };
 
-// The worlds side by side over the whole screen. At the start one has to be chosen; during a game it opens over it, with the
-// way back into the game first. extra: more buttons for that, [name, function]
+const LOGO = '<svg class="intro-logo" aria-hidden="true"><use href="#logo"/></svg>';
+
+// One world over the whole screen, the others as small cards next to its button. At the start that is New York; during a game
+// it is the world being played, with the way back into the game first. extra: more buttons for that, [name, function]
 class MapMenu {
   constructor({ input, current = null, extra = [], onChoose, onOpen, onClose }) {
     Object.assign(this, { input, current, onChoose, onOpen, onClose, open: false, focus: 0, frame: 0 });
-    this.worlds = MAPS.map(({ id, name, picture }) => {
-      const image = element('img', 'world-picture');
-      Object.assign(image, { src: picture, alt: '', draggable: false });
-      const world = element('button', 'world', image, element('span', 'world-name', name));
-      return { element: world, act: () => (id === current ? this.close() : this.choose(id, world)) };
+    const main = MAPS.find(({ id }) => id === current) ?? MAPS[0];
+    this.pictures = new Map(MAPS.map(({ id, picture }) => [id, Object.assign(element('img', 'intro-picture'), { src: picture, alt: '', draggable: false })]));
+    this.pictures.get(main.id).classList.add('is-main');
+
+    const button = (name, act, className = '') => ({ element: element('button', `intro-button ${className}`, name), act });
+    const start = current ? button('Continue', () => this.close(), 'is-first') : button('Play', () => this.choose(main.id), 'is-first');
+    const more = extra.map(([name, act]) => button(name, () => { this.close(); act(); }));
+    const others = MAPS.filter((map) => map !== main).map(({ id, name, picture }) => {
+      const image = Object.assign(element('img', 'intro-card-picture'), { src: picture, alt: '', draggable: false });
+      return { element: element('button', 'intro-card', image, element('span', 'intro-card-name', name)), act: () => this.choose(id) };
     });
-    const buttons = current ? [['Continue', () => this.close()], ...extra.map(([name, act]) => [name, () => { this.close(); act(); }])] : [];
-    this.actions = buttons.map(([name, act]) => ({ element: element('button', 'world-action', name), act }));
-    this.items = [...this.actions, ...this.worlds];
+    this.items = [start, ...more, ...others];
     this.items.forEach((item, i) => {
       item.element.type = 'button';
       item.element.addEventListener('pointermove', () => this.point(i));
       item.element.addEventListener('focus', () => this.point(i));
       item.element.addEventListener('click', item.act);
     });
-    this.root = element('section', 'map-menu', element('div', 'worlds', ...this.worlds.map((w) => w.element)));
-    if (current) this.root.append(element('div', 'world-actions', ...this.actions.map((a) => a.element)));
+    const backdrop = element('div', 'intro-backdrop', ...this.pictures.values());
+    // At the start the whole picture is the button
+    if (!current) backdrop.addEventListener('click', start.act);
+    this.root = element('section', 'map-menu', backdrop,
+      element('div', 'intro-content', element('h1', 'intro-title', main.name), element('div', 'intro-items', ...this.items.map((item) => item.element))));
+    if (!current) {
+      const brand = element('div', 'intro-brand', 'Blauwe Bliksem');
+      brand.insertAdjacentHTML('afterbegin', LOGO);
+      this.root.append(brand);
+    }
     this.root.setAttribute('aria-label', 'Choose a world');
     this.root.inert = true;
     document.body.append(this.root);
@@ -42,7 +55,7 @@ class MapMenu {
     this.root.inert = false;
     this.root.classList.add('is-shown');
     this.input.reset();
-    this.point(this.current ? 0 : MAPS.findIndex(({ id }) => id === this.last));
+    this.point(0);
     window.addEventListener('keydown', this.key, true);
     this.time = performance.now();
     this.frame = requestAnimationFrame(this.tick);
@@ -64,15 +77,10 @@ class MapMenu {
     else this.show();
   }
 
-  get last() {
-    try { return localStorage.getItem('bliksem-world') ?? MAPS[0].id; } catch { return MAPS[0].id; }
-  }
-
-  choose(id, world) {
+  choose(id) {
     if (this.chosen) return;
     this.chosen = true;
-    try { localStorage.setItem('bliksem-world', id); } catch { /* Storage is optional. */ }
-    world.classList.add('is-chosen');
+    this.pictures.get(id).classList.add('is-chosen');
     this.root.classList.add('is-leaving');
     setTimeout(() => this.onChoose(id), 320);
   }

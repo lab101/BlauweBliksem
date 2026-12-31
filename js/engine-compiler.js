@@ -155,15 +155,13 @@ class Compiler {
     });
   }
 
-  // Brings what belongs to one render object up to date
-  updateObject(name, made) {
-    const { renderer } = this;
-    this.inside(name, this.passes[name].views[0], () => {
-      renderer._nodes.updateBefore(made);
-      renderer._nodes.updateForRender(made);
-      renderer._bindings.updateForRender(made);
-      renderer._nodes.updateAfter(made);
-    });
+  // Brings what belongs to one render object up to date; only `inside` its pass
+  updateObject(made) {
+    const { _nodes: nodes, _bindings: bindings } = this.renderer;
+    nodes.updateBefore(made);
+    nodes.updateForRender(made);
+    bindings.updateForRender(made);
+    nodes.updateAfter(made);
   }
 
   updateAttribute(attribute, type) {

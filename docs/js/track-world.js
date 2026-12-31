@@ -17,6 +17,7 @@ function buildTrackWorld(scene) {
   const ground = new TrackGround(), groundLight = new GroundLight(ground.map.land), still = new THREE.Group(), colliders = [];
   const materials = { build: buildMaterial(), rock: rockMaterial(), picture: pictureMaterial(signSheet()) };
   still.name = 'TrackStill';
+  still.userData.still = true; // (scene-rows.js)
   const soil = groundMaterial(groundLight), line = racingLine(ground.path, ground.map.halfWidth);
   still.add(landChunks(ground, soil), outskirts(ground, soil), roadPieces(ground, line, roadMaterial(groundLight, ground.path.length)));
 

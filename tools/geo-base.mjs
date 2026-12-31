@@ -332,16 +332,49 @@ for (const f of dcp.features) {
 const centroid = (r) => [r.reduce((t, p) => t + p[0], 0) / r.length, r.reduce((t, p) => t + p[1], 0) / r.length];
 
 // OSM piers (closed ways & multipolygons) in world coordinates, with names
+// An outline often comes in pieces: end to end they make closed rings
+function joinRings(lines) {
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  const rings = [], left = [...lines];
+  while (left.length) {
+    const ring = [...left.shift()];
+    while (!same(ring[0], ring[ring.length - 1])) {
+      const end = ring[ring.length - 1], i = left.findIndex((l) => same(l[0], end) || same(l[l.length - 1], end));
+      if (i < 0) break;
+      const [next] = left.splice(i, 1);
+      ring.push(...(same(next[0], end) ? next : [...next].reverse()).slice(1));
+    }
+    if (ring.length > 3) rings.push(ring);
+  }
+  return rings;
+}
+// The straight-sided outline around a ring
+function hull(ring) {
+  const half = (pts) => {
+    const out = [];
+    for (const [x, z] of pts) {
+      while (out.length > 1) {
+        const [ax, az] = out[out.length - 2], [bx, bz] = out[out.length - 1];
+        if ((bx - ax) * (z - az) - (bz - az) * (x - ax) > 0) break;
+        out.pop();
+      }
+      out.push([x, z]);
+    }
+    return out.slice(0, -1);
+  };
+  const pts = [...ring].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return [...half(pts), ...half(pts.reverse())];
+}
 const osmPiers = load('osm_piers.json');
-const pierPolys = [];
+const pierPolys = [], wholePiers = [];
 for (const e of osmPiers.elements) {
   const t = e.tags || {};
   if (e.type === 'way' && e.geometry && e.nodes && e.nodes[0] === e.nodes[e.nodes.length - 1]) {
     pierPolys.push({ name: t.name || '', ring: e.geometry.map((g) => toWorld(g.lon, g.lat)) });
   } else if (e.type === 'relation') {
-    for (const m of e.members || []) {
-      if (m.role === 'outer' && m.geometry) pierPolys.push({ name: t.name || '', ring: m.geometry.map((g) => toWorld(g.lon, g.lat)) });
-    }
+    const lines = (e.members || []).filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry.map((g) => toWorld(g.lon, g.lat)));
+    for (const ring of lines) pierPolys.push({ name: t.name || '', ring, of: e.id });
+    for (const ring of joinRings(lines)) wholePiers.push({ name: t.name || '', ring, of: e.id });
   }
 }
 log(`${pierPolys.length} OSM pier polygons`);
@@ -350,24 +383,61 @@ log(`${pierPolys.length} OSM pier polygons`);
 const RES = 2;
 const mnRing = boro.Manhattan[0];
 const mbb = bbox(mnRing);
-const ras = new Raster(mbb.x0 - 60, mbb.z0 - 60, mbb.x1 + 60, mbb.z1 + 60, RES);
-ras.fillRing(mnRing, 1);
-const pierCells = new Raster(mbb.x0 - 60, mbb.z0 - 60, mbb.x1 + 60, mbb.z1 + 60, RES);
-// Piers off the island: OSM pier polygons whose area lies mostly beyond a slightly eroded shore get cut out
-for (const p of pierPolys) {
-  const [cx, cz] = centroid(p.ring);
-  if (cz < mbb.z0 - 200 || cz > mbb.z1 + 200 || cx < mbb.x0 - 600 || cx > mbb.x1 + 600) continue;
-  pierCells.fillRing(p.ring, 1);
-}
-{
+// The land without these piers: OSM pier polygons whose area lies mostly beyond a slightly eroded shore get cut out
+function landWithout(rings) {
+  const land = new Raster(mbb.x0 - 60, mbb.z0 - 60, mbb.x1 + 60, mbb.z1 + 60, RES), pierCells = new Raster(mbb.x0 - 60, mbb.z0 - 60, mbb.x1 + 60, mbb.z1 + 60, RES);
+  land.fillRing(mnRing, 1);
+  for (const ring of rings) {
+    const [cx, cz] = centroid(ring);
+    if (cz < mbb.z0 - 200 || cz > mbb.z1 + 200 || cx < mbb.x0 - 600 || cx > mbb.x1 + 600) continue;
+    pierCells.fillRing(ring, 1);
+  }
   // Grow the pier mask by 4 m: OSM pier outlines and DCP's pier decks differ by a few metres
-  const toPier = pierCells.edt((x) => x === 1);
-  const grow = (4 / RES) ** 2;
-  for (let i = 0; i < ras.d.length; i++) if (toPier[i] <= grow) ras.d[i] = 0;
+  const toPier = pierCells.edt((x) => x === 1), grow = (4 / RES) ** 2;
+  for (let i = 0; i < land.d.length; i++) if (toPier[i] <= grow) land.d[i] = 0;
+  land.open(9); // slivers & stubs narrower than ~18 m (pier necks, fender lines, pile fields)
+  land.close(5); // notches left where pier decks met the bulkhead
+  land.keepLargest();
+  return land;
 }
-ras.open(9); // slivers & stubs narrower than ~18 m (pier necks, fender lines, pile fields)
-ras.close(5); // notches left where pier decks met the bulkhead
-ras.keepLargest();
+// How far the land left inside an outline reaches, and how wide it is on average
+function landIn(land, ring) {
+  const [ux, uz] = longWay(ring), box = bbox(ring);
+  let lo = Infinity, hi = -Infinity, n = 0;
+  const inside = new Raster(box.x0, box.z0, box.x1, box.z1, RES);
+  inside.fillRing(ring, 1);
+  for (let j = 0; j < inside.h; j++) for (let i = 0; i < inside.w; i++) {
+    if (!inside.d[j * inside.w + i]) continue;
+    const x = inside.x0 + i * RES, z = inside.z0 + j * RES, li = Math.round((x - land.x0) / RES), lj = Math.round((z - land.z0) / RES);
+    if (li < 0 || lj < 0 || li >= land.w || lj >= land.h || !land.d[lj * land.w + li]) continue;
+    const a = x * ux + z * uz;
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, a);
+    n++;
+  }
+  return n ? { length: hi - lo, width: (n * RES * RES) / Math.max(RES, hi - lo) } : { length: 0, width: 0 };
+}
+function longWay(ring) {
+  let far = 0, way = [1, 0];
+  for (const [ax, az] of ring) for (const [bx, bz] of ring) {
+    const d = Math.hypot(bx - ax, bz - az);
+    if (d > far) { far = d; way = [(bx - ax) / d, (bz - az) / d]; }
+  }
+  return way;
+}
+// Piers the borough outline still counts as land: a finger into the river, far longer than it is wide. They go out by their
+// whole outline, and so does the water between two walkways (Pier 34)
+const firstLand = landWithout(pierPolys.map((p) => p.ring));
+const missed = wholePiers.filter((p) => {
+  const { length, width } = landIn(firstLand, hull(p.ring));
+  return width > 18 && length > 2.5 * width;
+});
+log(`piers taken for land: ${missed.map((p) => p.name).join(', ')}`);
+for (const p of missed) {
+  for (let i = pierPolys.length - 1; i >= 0; i--) if (pierPolys[i].of === p.of) pierPolys.splice(i, 1);
+  pierPolys.push(p);
+}
+const ras = landWithout([...pierPolys.map((p) => p.ring), ...missed.filter((p) => Math.abs(ringArea(p.ring)) < 0.3 * Math.abs(ringArea(hull(p.ring)))).map((p) => hull(p.ring))]);
 let manhattan = ras.traceOuter();
 manhattan = rdpRing(manhattan, 1.6);
 if (ringArea(manhattan) > 0) manhattan.reverse(); // same winding as the old MANHATTAN_COASTLINE (negative shoelace area in x, z)
@@ -447,5 +517,5 @@ const coastChains = chainCoastline(load('osm_coastline.json'));
 coastChains.sort((a, b) => b.length - a.length);
 log(`OSM coastline: ${coastChains.length} chains; longest ${coastChains.slice(0, 6).map((c) => c.length).join(', ')}`);
 
-const geo = { THETA, ORIGIN, manhattan, islands, boroughs, coastChains, pierPolys, mnRing };
+const geo = { THETA, ORIGIN, manhattan, islands, boroughs, coastChains, pierPolys, missedPiers: missed, mnRing };
 export { geo, toWorld, gridUV, rdp, rdpRing, ringArea, bbox, Raster, load, log, segLines, cscl, centroid };

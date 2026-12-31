@@ -119,6 +119,56 @@ test('a pizza round: three pizzas from the store, each paid at the door', () => 
   assert.equal(stack.children.some((box) => box.visible), false);
 });
 
+class IceCreamKid extends Customer {
+  constructor(stop, home) {
+    super(stop);
+    Object.assign(this, { x: home.x, z: home.z, home, flavour: 1, grown: 0, asks: false, cone: false, served: false, path: [] });
+  }
+
+  follow(dt, pace) {
+    if (this.path.length && this.walkTo(dt, this.path[0].x, this.path[0].z, pace)) this.path.shift();
+    return !this.path.length;
+  }
+
+  hand(y) { return { x: this.x, y: y + 1, z: this.z }; }
+  act() {}
+}
+
+test('ice cream: children come to the van, each gets one, and they go back', () => {
+  const { createIceCreamRound } = load('ice-cream-round.js', { './ice-cream-kid.js': { IceCreamKid }, './keep-clear.js': { keepClear() {} }, './cash.js': cashModule });
+  for (const heading of [0, Math.PI]) {
+    const van = { ...carAt(-1.6, 400), heading }, people = [], paid = [], flights = [];
+    van.speed = 12;
+    const round = createIceCreamRound({
+      van, stops: new KerbStops([road], world), people, player: {}, groundAt: world.ground,
+      hand: (flavour, from, to, seconds, done) => flights.push(done), onServe() {}, onPay: (amount) => paid.push(amount), onShout() {}
+    });
+    const go = (seconds) => { for (let i = 0; i < seconds * 30; i++) { round.update(1 / 30, true, true); flights.splice(0).forEach((done) => done()); } };
+    go(4);
+    assert.ok(round.groups.length >= 3);
+    const [{ stop, kids }] = round.groups;
+    van.position.z = stop.z;
+    go(1);
+    assert.equal(round.holds, false, 'not while driving past');
+    van.speed = 0;
+    go(0.1);
+    assert.equal(round.holds, true);
+    for (let i = 0; i < 300 && round.holds; i++) go(1 / 30);
+    assert.equal(round.holds, false);
+    assert.ok(kids.every((kid) => kid.cone && Math.hypot(kid.x - van.position.x, kid.z - van.position.z) < 3.4), 'served at the van');
+    assert.ok(kids.every((kid) => kid.x - van.position.x < -1.5), 'on their own side of it');
+    assert.deepEqual(paid, [6 * kids.length]);
+    van.speed = 12;
+    go(12);
+    assert.ok(kids.every((kid) => Math.hypot(kid.x - kid.home.x, kid.z - kid.home.z) < 0.1));
+    van.position.z += 400;
+    go(1);
+    assert.ok(kids.every((kid) => !people.includes(kid)));
+    round.update(1 / 30, false, false);
+    assert.equal(people.length, 0, 'nobody waits for another car');
+  }
+});
+
 test('oil only makes the car slip where a tyre touches it, and the gang only drops it ahead', () => {
   const { isAhead, touches } = load('oil-slicks.js', { 'three/webgpu': {}, 'three/tsl': {}, './tsl-materials.js': {} });
   const car = { position: { x: 0, z: 0 }, heading: 0, wheelbase: 2.8, track: 0.8 };
@@ -134,6 +184,7 @@ test('the route on the map leads to the nearest goal', () => {
   const marks = [{ x: 5, z: 0 }, { x: 90, z: 0, goal: true }, { x: 40, z: 0, goal: true }];
   assert.equal(new JobMarkers(() => marks, () => ({ x: 0, z: 0 })).goal(), marks[2]);
   assert.equal(new JobMarkers(() => marks.slice(0, 1), () => ({ x: 0, z: 0 })).goal(), null);
+  assert.equal(new JobMarkers(() => marks, () => ({ x: 0, z: 0 })).roams(), false);
 });
 
 test('the small map zooms in near a goal and keeps it in view', () => {

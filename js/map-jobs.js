@@ -37,6 +37,16 @@ const ICONS = {
       lines(ctx, [[[-0.6, 0.6], [-0.6, 3]], [[-0.6, 3], [-2.6, 7]], [[-0.6, 3], [1.4, 7]], [[-0.6, 0.8], [-4.2, 3]], [[-0.6, 0.8], [3.2, -1.2], [4.6, -6]]], 2.3, INK);
     }
   },
+  // A child holding up an ice cream
+  kid: {
+    color: '#ff6fa8',
+    draw(ctx) {
+      circle(ctx, -2.4, -2.2, 2.7, INK);
+      lines(ctx, [[[-2.4, 1.4], [-2.4, 3.6]], [[-2.4, 3.6], [-4, 7]], [[-2.4, 3.6], [-0.8, 7]], [[-2.4, 1.6], [-5.6, 3.4]], [[-2.4, 1.6], [2.2, 1.8], [3.7, 0.2]]], 2.1, INK);
+      shape(ctx, [[1.4, -2.8], [6, -2.8], [3.7, 2.4]], '#ffc873');
+      for (const [y, r] of [[-3.6, 2.7], [-5.6, 1.9], [-7.2, 1.1]]) circle(ctx, 3.7, y, r, '#ffffff');
+    }
+  },
   bus: {
     color: '#2478e0',
     draw(ctx) {
@@ -114,12 +124,13 @@ function caption(ctx, text, x, y, size) {
 const CLOSEST = 1.15; // px per metre on the small map
 const IN_VIEW = 0.75; // the goal stays this far out from the middle while the map zooms in
 
-// Markers for taxi customers, bus stops, pizza stores, garages, the arena and drop-offs. list() gives { icon, x, z, name, goal }: a goal is where the
-// player has to go, which pulses and stays on the edge of the map when it lies outside.
+// Markers for taxi customers, children who want ice cream, bus stops, pizza stores, garages, the arena and drop-offs. list() gives { icon, x, z, name, goal }: a goal is where the
+// player has to go, which pulses and stays on the edge of the map when it lies outside. roams(): the player goes wherever they like, without a route.
 class JobMarkers {
-  constructor(list, player) {
+  constructor(list, player, roams = () => false) {
     this.list = list;
     this.player = player;
+    this.roams = roams;
   }
 
   // The nearest place the player has to go to

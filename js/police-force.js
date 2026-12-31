@@ -11,10 +11,10 @@ const CAPACITY = 10;
 const CHASERS = [0, 1, 1, 2, 2, 3]; // cars by stars
 const TOP = [0, 27, 30, 33, 36, 39]; // m/s by stars
 const BLOCKS_FROM = 3, BLOCK_PAUSE = 13; // stars, s
-const RESPOND = 14; // s the first cars get to find the player
+const RESPOND = 9; // s the first cars get to find the player
 const FIRST = 1.5, NEXT = 1.8, REPLACE = 4; // s until a car comes
 const APPEAR = [75, 175], LOST = 240; // m
-const SIGHT = 110; // m
+const SIGHT = 80; // m
 const PLAN = 0.45; // s between new routes
 const CAUGHT = 7.5, CRAWL = 2.5, ARREST = 2.8; // m, m/s, s
 const FINE = 50; // $ a star
