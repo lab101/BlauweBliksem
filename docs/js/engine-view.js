@@ -6,7 +6,8 @@ import { Lamps } from './engine-lamps.js';
 import { Part, SceneFeed } from './engine-scene.js';
 import { SLOTS, closestPlaces } from './calling-places.js';
 import { BOUNCE } from './bounce-map.js';
-import { FIELD } from './height-field.js';
+import { FIELD, STEP } from './height-field.js';
+import { MOST } from './lamp-map.js';
 import { SUN_MAP } from './sun-map.js';
 
 const ENVIRONMENT = [ // way, up, right of the faces of a cube map
@@ -131,6 +132,19 @@ class EngineView {
     light.setUniform('bounceLight', [1, 0.82, 0.66, most]);
   }
 
+  // The light of the street lamps (lamp-map.js)
+  setLamps(map) {
+    const { engine, engine: { light } } = this, { minX, minZ, width, height } = FIELD, tint = (hex) => new THREE.Color(hex).toArray();
+    engine.setLampMap(width, height);
+    light.setUniform('lampPlace', [minX, minZ, 1 / (width * STEP), 1 / (height * STEP)]);
+    light.setUniform('lampWarm', [...tint(0xffe4b6), MOST]);
+    light.setUniform('lampGreen', [...tint(0xb9e8c8), 0]);
+    this.lampMap = map;
+    this.writeLamps = (tile) => engine.writeLampMap(tile);
+    map.changed.length = 0;
+    map.drawAll(this.writeLamps);
+  }
+
   setCamera() {
     const { camera, engine } = this;
     const view = camera.matrixWorldInverse, projection = camera.projectionMatrix, both = _matrix.multiplyMatrices(projection, view);
@@ -197,6 +211,7 @@ class EngineView {
     for (const view of this.shadowViews) compiler.updateView('shadow', view);
     this.drawSky();
     this.lamps.update(camera);
+    this.lampMap?.update(this.writeLamps);
     this.setCamera();
     this.setLight();
   }

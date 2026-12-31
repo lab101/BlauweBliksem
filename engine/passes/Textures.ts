@@ -8,6 +8,7 @@ export const Textures = {
     SHADOW2: "Shadow2",
     SUNMAP: "sunMap",
     BOUNCE: "bounce",
+    LAMPMAP: "lampMap",
     SKYCUBE: "skyCube",
     DIFFUSECUBE: "diffuseCube",
     LINEAR_DEPTH: "linearDepth",

@@ -769,7 +769,6 @@ async function initApp() {
     trafficSystem.group,
     highwayTraffic.group,
     scene.getObjectByName('StoreClusteredLights'),
-    scene.getObjectByName('StreetClusteredLights'),
     ...Object.values(controllerManager.entities).map((entity) => entity.mesh),
     controllerManager.entities.cyclist.helmet,
     ...battle.roots,
@@ -1231,6 +1230,7 @@ async function initApp() {
     if (shadows) engineView.setSunMap(shadows);
     if (bounce) engineView.setBounce(bounce);
   });
+  engineView.setLamps(streetDetails.lamps);
   await engineView.compile(setStageProgress);
   markInit('compile');
   await showLoadingStage('Preparing the first frame...', 'warmup');

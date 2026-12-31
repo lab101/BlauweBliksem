@@ -25,6 +25,7 @@ export default class CityRenderer {
     shadows: Array<ShadowPass>;
     private sunMap: Texture;
     private bounce: Texture;
+    private lampMap: Texture;
     gBuffer: GBufferPass;
     ao: AOPass;
     lamps: LampPass;
@@ -47,6 +48,8 @@ export default class CityRenderer {
         this.sunMap.make();
         this.bounce = new Texture(renderer, Textures.BOUNCE, { depthOrArrayLayers: 2, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
         this.bounce.make();
+        this.lampMap = new Texture(renderer, Textures.LAMPMAP, { usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+        this.lampMap.make();
         this.gBuffer = new GBufferPass(renderer);
         this.ao = new AOPass(renderer, this.camera);
         this.lamps = new LampPass(renderer, this.camera);
@@ -88,6 +91,18 @@ export default class CityRenderer {
         bounce.isDirty = true;
         bounce.make();
         bounce.writeTexture(texels, width, height, width * 4, depthOrArrayLayers);
+    }
+
+    // The light of the street lamps from above. It comes in pieces, also later when one of them breaks
+    setLampMap(width: number, height: number) {
+        const { lampMap } = this;
+        Object.assign(lampMap.options, { width, height });
+        lampMap.isDirty = true;
+        lampMap.make();
+    }
+
+    writeLampMap({ x, y, width, height, texels }: { x: number, y: number, width: number, height: number, texels: Uint8Array }) {
+        this.renderer.device.queue.writeTexture({ texture: this.lampMap.textureGPU, origin: [x, y] }, texels as BufferSource, { bytesPerRow: width * 4 }, [width, height]);
     }
 
     // The next frames measure how long each pass takes on the GPU

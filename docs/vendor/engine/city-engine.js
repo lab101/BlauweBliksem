@@ -1772,6 +1772,7 @@ var Textures = {
   SHADOW2: "Shadow2",
   SUNMAP: "sunMap",
   BOUNCE: "bounce",
+  LAMPMAP: "lampMap",
   SKYCUBE: "skyCube",
   DIFFUSECUBE: "diffuseCube",
   LINEAR_DEPTH: "linearDepth",
@@ -2720,6 +2721,12 @@ var LightMaterial = class extends ScreenMaterial {
       // of the light off the sunlit walls: corner, 1 / m in all
       "bounceHeights",
       // m of its layers
+      "lampPlace",
+      // of the light of the street lamps: corner, 1 / m in all; 0 without it
+      "lampWarm",
+      // their colour, w: what the largest value of the map stands for
+      "lampGreen",
+      // of the globes at the subway
       "bounceLight"
       // its part of the colour of the sun, w: what its largest value stands for; 0 without it
     ]) uniforms.addUniform(name, [0, 0, 0, 0]);
@@ -2735,6 +2742,7 @@ var LightMaterial = class extends ScreenMaterial {
     this.addDepth("shadow2", Textures.SHADOW2);
     this.uniforms.addTexture("sunMap", this.renderer.getTexture(Textures.SUNMAP), { sampleType: "depth", dimension: "2d-array" });
     this.addPicture("bounce", Textures.BOUNCE, { dimension: "2d-array" });
+    this.addPicture("lampMap", Textures.LAMPMAP);
     this.addPicture("ao", Textures.AO_BLUR_V);
     this.addPicture("skyCube", Textures.SKYCUBE, { dimension: "cube" });
     this.addPicture("diffuseCube", Textures.DIFFUSECUBE, { dimension: "cube" });
@@ -2840,6 +2848,19 @@ fn bouncedSun(P : vec3f, N : vec3f) -> vec3f
     return uniforms.sunColor.rgb * uniforms.bounceLight.rgb * share * uniforms.bounceLight.w * (1.0 - smoothstep(H.w, 240.0, y)) / PI;
 }
 
+// The light of the street lamps, that was worked out for just above the street (js/lamp-map.js)
+fn streetLamps(P : vec3f, N : vec3f) -> vec3f
+{
+    let place = uniforms.lampPlace;
+    // In front of a wall, not in it
+    let uv = (P.xz + N.xz - place.xy) * place.zw;
+    if (place.z == 0.0 || P.y > 9.0 || any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec3f(0.0); }
+    let v = textureSampleLevel(lampMap, mySampler, uv, 0.0);
+    let across = v.xy * (255.0 / 127.0) - 128.0 / 127.0;
+    let to = vec3f(across.x, sqrt(max(1.0 - dot(across, across), 0.0)), across.y);
+    return mix(uniforms.lampWarm.rgb, uniforms.lampGreen.rgb, v.w) * v.z * v.z * uniforms.lampWarm.w * saturate(dot(N, to)) * smoothstep(9.0, 4.0, P.y) / PI;
+}
+
 fn halfLight(way : vec3f) -> vec3f { return mix(uniforms.groundLight.rgb, uniforms.skyLight.rgb, way.y * 0.5 + 0.5) / PI; }
 
 // What a surface mirrors: the sky, and the light from above and below that stands in for the city
@@ -2883,7 +2904,7 @@ fn skyMirror(R : vec3f, roughness : f32) -> vec3f { return textureSampleLevel(sk
             let F = s.coat * (0.04 + 0.96 * pow(1.0 - NoV, 5.0));
             shine = shine * (1.0 - F) + skyMirror(R, 0.06) * F * shade * specularAO(NoV, s.ao, 0.06);
         }
-        light += shine + s.albedo * place.rgb;
+        light += shine + s.albedo * (place.rgb + streetLamps(s.P, s.N));
     }
 
     let way = -toEye / max(far, 0.001);
@@ -3078,6 +3099,7 @@ var CityRenderer = class {
   shadows;
   sunMap;
   bounce;
+  lampMap;
   gBuffer;
   ao;
   lamps;
@@ -3098,6 +3120,8 @@ var CityRenderer = class {
     this.sunMap.make();
     this.bounce = new Texture(renderer, Textures.BOUNCE, { depthOrArrayLayers: 2, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.bounce.make();
+    this.lampMap = new Texture(renderer, Textures.LAMPMAP, { usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.lampMap.make();
     this.gBuffer = new GBufferPass(renderer);
     this.ao = new AOPass(renderer, this.camera);
     this.lamps = new LampPass(renderer, this.camera);
@@ -3134,6 +3158,16 @@ var CityRenderer = class {
     bounce.isDirty = true;
     bounce.make();
     bounce.writeTexture(texels, width, height, width * 4, depthOrArrayLayers);
+  }
+  // The light of the street lamps from above. It comes in pieces, also later when one of them breaks
+  setLampMap(width, height) {
+    const { lampMap } = this;
+    Object.assign(lampMap.options, { width, height });
+    lampMap.isDirty = true;
+    lampMap.make();
+  }
+  writeLampMap({ x, y, width, height, texels }) {
+    this.renderer.device.queue.writeTexture({ texture: this.lampMap.textureGPU, origin: [x, y] }, texels, { bytesPerRow: width * 4 }, [width, height]);
   }
   // The next frames measure how long each pass takes on the GPU
   set measuring(on) {
